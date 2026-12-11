@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="桌宠表情动作设计台">
+<title>桌宠表情设计台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23421827'/%3E%3Ctext x='16' y='23' font-size='20' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23ff9cb0'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/api/deskpet/pet/studio/studio.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">P</span><div><h1>桌宠设计台</h1><span>表情动作 · <span id="appVersion">v1.0</span></span></div></div>
+  <span id="modelName">当前形象</span>
+  <div class="header-actions">
+    <div class="btn-group" role="group" aria-label="历史记录">
+      <button class="btn icon" type="button" id="btnUndo" disabled title="撤销" aria-label="撤销">↶</button>
+      <button class="btn icon" type="button" id="btnRedo" disabled title="重做" aria-label="重做">↷</button>
+    </div>
+    <!-- 🔴 2026-11-07 主人：「移动层级关系但是保存不了」——
+         原来设计台**没有**保存图层调整的按钮，只有「保存表情动作」（还必须起名字）。
+         移动完图层顺序，关掉窗口就全丢了。这里补一个只存图层/锚点/参数的入口。 -->
+    <button class="btn primary" type="button" id="btnSaveRig" disabled title="保存图层顺序 / 显隐 / 透明度 / 深度 / 锚点（Ctrl+S）">保存调整</button>
+    <button class="btn" type="button" id="btnReadme">使用说明</button>
+  </div>
+</header>
+<div id="main">
+  <div id="stage" class="checker">
+    <div id="viewport">
+      <canvas id="cv" aria-label="桌宠形象预览"></canvas>
+      <svg id="overlay" aria-hidden="true"></svg>
+    </div>
+    <div id="stageLabel">预览 <span>背景的格子不会被导出</span></div>
+    <div id="stageTools">
+      <button class="stage-btn" type="button" id="btnAnchorMode" data-model-action disabled aria-pressed="false" title="编辑锚点">编辑锚点</button>
+      <button class="stage-btn" type="button" id="btnZoom" title="拖动画布移动，滚轮缩放。点击恢复整体显示">整体</button>
+      <span id="fps" aria-hidden="true"></span>
+    </div>
+    <div id="anchorHint" hidden>拖动圆点调整基准位置（方向键 1 像素，Shift+方向键 10 像素）。按 Esc 或再点按钮退出。</div>
+    <div id="appStatus" role="status" aria-live="polite">正在载入形象…</div>
+    <div id="drop">
+      <div class="drop-symbol" aria-hidden="true">＋</div>
+      <h2>正在载入当前形象</h2>
+      <p>请稍等，正在读取这个形象的 PSD。</p>
+      <div class="progress" id="loadProgress"><span></span></div>
+      <p id="dropStatus"></p>
+      <button class="btn" type="button" id="btnCancelLoad" hidden>停止载入</button>
+    </div>
+  </div>
+  <div id="panel">
+    <div class="panel-head"><div><p class="eyebrow">工作区</p><h2>设计表情动作</h2></div>
+      <!-- 🔴 2026-11-07：保存的这张如果不是她当前穿的形象，这里会出现「换用」按钮 -->
+      <button class="btn" type="button" id="btnUseSkin" hidden>换用这个形象</button></div>
+
+    <section class="sec" data-sec="preset"><h2>基础表情</h2>
+      <div class="btns presets">
+        <button class="btn" type="button" data-preset="neutral">平静</button>
+        <button class="btn" type="button" data-preset="smile">笑</button>
+        <button class="btn" type="button" data-preset="usume">半眼</button>
+        <button class="btn" type="button" data-preset="surprise">惊讶</button>
+        <button class="btn" type="button" data-preset="jito">嫌弃</button>
+        <button class="btn" type="button" data-preset="winkL">眨左眼</button>
+        <button class="btn" type="button" data-preset="winkR">眨右眼</button>
+      </div>
+    </section>
+
+    <section class="sec" data-sec="exprlib"><h2>我的表情动作</h2>
+      <p class="section-hint">当前形象：<b id="exprSkinName">—</b> · 保存位置：这个形象自己的表情动作库</p>
+      <div class="field-row"><label for="exprName">名称</label><input type="text" id="exprName" maxlength="60" placeholder="比如：开心、害羞、挥手" autocomplete="off"></div>
+      <div class="field-row"><label for="exprAction">用途</label><select id="exprAction"><option value="click">点击她时</option><option value="pat">摸她时</option><option value="speak">她说话时</option><option value="idle">待机时</option></select></div>
+      <div class="btns"><button class="btn primary" type="button" id="btnSaveExpr">保存表情动作</button></div>
+      <p class="section-hint" id="exprStatus"></p>
+      <div id="exprList"><p class="section-hint">还没有保存的表情动作。</p></div>
+    </section>
+
+    <section class="sec" data-sec="head"><h2>脸的方向</h2>
+      <div class="row"><label>上下角度 X</label><input type="range" id="pAngleX" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>左右角度 Y</label><input type="range" id="pAngleY" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>倾斜角度 Z</label><input type="range" id="pAngleZ" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+    </section>
+    <section class="sec" data-sec="eyes"><h2>眼睛</h2>
+      <div class="row"><label>左眼开合</label><input type="range" id="pEyeL" min="0" max="1" step="0.01" value="1"><span class="val"></span></div>
+      <div class="row"><label>右眼开合</label><input type="range" id="pEyeR" min="0" max="1" step="0.01" value="1"><span class="val"></span></div>
+      <div class="row"><label>视线 X</label><input type="range" id="pEyeX" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>视线 Y</label><input type="range" id="pEyeY" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>瞳孔大小</label><input type="range" id="pIrisScale" min="0.5" max="1.3" step="0.01" value="1"><span class="val"></span></div>
+      <div class="row"><label>闭眼大小 左</label><input type="range" id="pEyeScaleL" min="0.5" max="1.5" step="0.01" value="1"><span class="val"></span></div>
+      <div class="row"><label>闭眼大小 右</label><input type="range" id="pEyeScaleR" min="0.5" max="1.5" step="0.01" value="1"><span class="val"></span></div>
+      <div class="row"><label>闭眼柔和度</label><input type="range" id="pEyeEase" min="0" max="1" step="0.01" value="0.3"><span class="val"></span></div>
+    </section>
+    <section class="sec" data-sec="brow"><h2>眉毛</h2>
+      <div class="row"><label>眉毛上下</label><input type="range" id="pBrow" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>眉毛角度 对称</label><input type="range" id="pBrowAngSym" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>眉毛角度 左</label><input type="range" id="pBrowAngL" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>眉毛角度 右</label><input type="range" id="pBrowAngR" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+    </section>
+    <section class="sec" data-sec="mouth"><h2>嘴巴</h2>
+      <div class="row"><label>张开</label><input type="range" id="pMouthOpen" min="0" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>形状（笑）</label><input type="range" id="pMouthForm" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>闭嘴上下</label><input type="range" id="pMouthCY" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>闭嘴柔和度</label><input type="range" id="pMouthEase" min="0" max="1" step="0.01" value="0.72"><span class="val"></span></div>
+      <div class="row"><label>嘴巴大小</label><input type="range" id="pMouthScale" min="0.5" max="1.5" step="0.01" value="1"><span class="val"></span></div>
+    </section>
+    <section class="sec" data-sec="body"><h2>身体与头发</h2>
+      <div class="row"><label>身体倾斜</label><input type="range" id="pBody" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>手臂高度</label><input type="range" id="pArmY" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>手臂位置修正</label><input type="range" id="pArmPos" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>前发摆动</label><input type="range" id="pFhAmp" min="0" max="3" step="0.01" value="2"><span class="val"></span></div>
+      <div class="row"><label>前发柔软度</label><input type="range" id="pFhSoft" min="0" max="2" step="0.01" value="0.4"><span class="val"></span></div>
+      <div class="row"><label>左侧发束</label><input type="range" id="pBangL" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>中间发束</label><input type="range" id="pBangC" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+      <div class="row"><label>右侧发束</label><input type="range" id="pBangR" min="-1" max="1" step="0.01" value="0"><span class="val"></span></div>
+    </section>
+    <section class="sec" data-sec="layers"><h2>图层</h2><p class="section-hint">上面是后层，下面是前层。拖动或 ↑↓ 调整顺序，点 ▸ 查看透明度和深度。</p><div id="layers"><p class="section-hint">载入 PSD 后显示</p></div></section>
+    <section class="sec" data-sec="anchors"><h2>锚点</h2>
+      <p class="section-hint">眼睛、嘴巴、脖子等自动识别位置有偏差时，可以在预览上拖动修正。</p>
+      <div class="btns"><button class="btn" type="button" id="btnAnchorMode2" data-model-action disabled aria-pressed="false">编辑锚点</button><button class="btn" type="button" id="btnResetAnchors" data-model-action disabled>恢复自动识别</button></div>
+      <p class="section-hint" id="anchorSummary"></p>
+    </section>
+
+    <details class="advanced-tools" id="advancedTools">
+      <summary>高级工具</summary>
+      <div class="btns">
+        <button class="btn" type="button" id="btnExportSettings" data-model-action disabled>导出设置 JSON</button>
+        <button class="btn" type="button" id="btnImportSettings" data-model-action disabled>导入设置 JSON</button>
+        <button class="btn" type="button" id="btnSavePsd" data-model-action disabled>保存轻量 PSD</button>
+      </div>
+      <input type="file" id="settingsInput" accept=".json,application/json" hidden>
+      <div id="utilStatus" role="status" aria-live="polite"></div>
+    </details>
+  </div>
+</div>
+<div class="overlay-dialog" id="readmeOverlay" role="dialog" aria-modal="true" aria-labelledby="readmeTitle"><div class="dialog-win">
+  <div class="dialog-head"><b id="readmeTitle">使用说明</b><button class="btn" type="button" id="readmeClose" aria-label="关闭使用说明">✕</button></div>
+  <div class="dialog-body" id="readmeBody"></div>
+</div></div>
+<script src="/api/deskpet/pet/studio/engine/ag-psd.min.js"></script>
+<script src="/api/deskpet/pet/studio/engine/rigger.js"></script>
+<script src="/api/deskpet/pet/studio/engine/genericparts.js"></script>
+<script src="/api/deskpet/pet/studio/engine/runtime.js"></script>
+<script src="/api/deskpet/pet/studio/engine/renderer.js"></script>
+<script src="/api/deskpet/pet/studio/engine/motion-core.js"></script>
+<script src="/api/deskpet/pet/studio/studio.js"></script>
+</body>
+</html>

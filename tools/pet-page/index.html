@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>deskpet-page</title>
+<link rel="stylesheet" href="pet.css?v=57">
+</head>
+<body>
+  <!-- 引擎画布（WebGL，透明背景） -->
+  <canvas id="gl"></canvas>
+
+  <!-- 弹幕层 -->
+  <div id="danmaku"></div>
+
+  <!-- ⭐ 观众评论「悬停条」（2026-10-27 主人方案）
+       「可以满屏飘观众评论但是要回的那句话要飘在小鱼的头上，
+         然后停住，小鱼回答完才飘走」
+       ⇒ 要回的那条停在这里（她头顶上方 = 窗口顶部），
+         她说完才飞走。**独立一层**，跟 #danmaku / 气泡都不打架。 -->
+  <div id="reply-pin"></div>
+
+  <!-- 她本体容器（负责拖动/定位/泡泡；渲染在 canvas 里） -->
+  <div id="pet">
+    <!-- ⭐⭐ 2026-11-08：她要动危险东西时，用**自己的话**问一句，下面两个按钮。
+         主人定的：「是她在问你，不是系统在弹窗」。
+         ⚠️ 独立一层，不塞进 #pet-bubble —— 气泡是 pointer-events:none（故意不挡鼠标），
+            塞进去按钮点不到。 -->
+    <div id="pet-ask" style="display:none">
+      <div id="pet-ask-text"></div>
+      <div id="pet-ask-btns"></div>
+    </div>
+    <!-- ⭐ 2026-11-10：气泡的尖角尾巴。
+         为什么是**独立元素**而不是 #pet-bubble::after ——
+         气泡现在 overflow-y:auto（长句要能滚），贴在外面的伪元素会被一起裁掉。
+         它是 #pet 的子元素、气泡的兄弟，所以跟气泡同一个定位父级、同一套 --bubble-lift。 -->
+    <div id="pet-bubble-tail"></div>
+    <div id="pet-bubble"></div>
+    <div id="pet-body" title=""></div>
+    <!-- 🎙 小鱼通话卡：贴在她右侧，不遮她的气泡/身体。
+         2026-11-20 主人要「像豆包打电话一样自然」：
+         常开麦克风 + 实时字幕 + 可打断 + 挂断，而不是底部输入框里的语音输入。 -->
+    <div id="voice-hud" aria-live="polite">
+      <div class="vh-kicker">小鱼 · 通话中</div>
+      <div class="vh-head"><span class="vh-dot"></span><span id="voice-hud-label">在听…</span></div>
+      <div id="voice-hud-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="voice-hud-user" class="vh-line vh-user"></div>
+      <div id="voice-hud-pet" class="vh-line vh-pet"></div>
+      <div class="vh-actions">
+        <button id="voice-hud-interrupt" type="button" title="打断小鱼，换你说">打断</button>
+        <button id="voice-hud-hangup" type="button" title="挂断语音通话">挂断</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⭐ 底部停靠区（主人 2026-10-25 三条要求一起满足）
+       「1.文本输入框要放在宠物状态栏下面要可以隐藏状态栏」
+       「3输入框移动到4最低排按钮下面，4最低排按钮要可以隐藏」
+
+       顺序（从上到下）= 她 → 按钮条 → 输入框。
+       ⇒ 用**一个 column flex、贴窗口底**的容器装这两块：
+          · 底边永远钉在窗口底（bottom:5px）⇒ 输入框**位置永远不动**，
+            长高只往上长，绝不会"点一下弹上去"（那是上一版的病）；
+          · 按钮条在 DOM 里排在输入框**前面** ⇒ 天然落在它上方；
+          · 输入框长高时容器变高，按钮条跟着往上让 —— 这是"输入框在按钮下面"
+            的必然结果，而且动的是按钮条、不是输入框。
+       ⇒ 按钮条固定存在、自动淡入淡出；不再提供「隐藏按钮条」设置。 -->
+  <div id="dock">
+    <!-- ⭐ 底部状态栏（2026-11-10 再调整）
+         只留 3 个「动作」入口：聊天 / 语音开关 / 更多。
+         日记不在这里（右键菜单和 DSH 面板都有，避免重复）；设置型开关也不在这。 -->
+    <div id="toolbar">
+      <button class="tb" data-act="chat" title="跟她说话" aria-label="跟她说话">
+        <svg class="tb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-2 2V11.5A8.5 8.5 0 0 1 11.5 3h1A8.5 8.5 0 0 1 21 11.5Z"/><path d="M8 10.5h8M8 14h5"/></svg>
+      </button>
+      <!-- ⭐ 2026-11-10 主人：「状态栏第二个日记重复了右键菜单里的日记，应该换成开关语音」。
+           日记入口保留在右键菜单 + DSH 面板，不再占状态栏。 -->
+      <button class="tb" data-act="voice" title="开关声音" aria-label="开关声音">
+        <svg class="tb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.1L12 5.6v12.8L7.1 14.5H4z"/><path class="vw vw1" d="M15.4 9.2a3.8 3.8 0 0 1 0 5.6"/><path class="vw vw2" d="M17.9 6.6a7.4 7.4 0 0 1 0 10.8"/><path class="vslash" d="M4.6 19.6L19.4 4.4"/></svg>
+      </button>
+      <button class="tb" data-act="toolbar-more" title="更多" aria-label="更多">
+        <svg class="tb-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+    </div>
+
+    <!-- 对话输入区（固定位置，点它不会往上弹）
+         🔴🔴🔴 2026-10-25 晚 主人：「宠物下面的对话框要固定位置不要因为点击对话框就自动弹上去了，
+           该变的是文本输出框，应该弹在下面」
+         ⇒ 输入框贴在 #dock 的**底边**，高度变化只在它自己身上；
+           她的回话走**上方气泡**（文本输出框），那才是该变的东西。
+         ⇒ 加了 #talk-wrap 外壳：旧版是裸 textarea，所以主人说"太丑"。 -->
+    <div id="talkbar">
+      <!-- 🔴 2026-10-26：常驻的**排队指示**。
+           原来只在气泡里闪一下"收到，排在第 N 句"—— 一闪就没，
+           主人连打几句之后不知道还剩几句 ⇒ 看着像"她不动了"。 -->
+      <div id="chat-queue-badge" style="display:none"></div>
+      <!-- 语音回执：识别出的原话留在输入框上方 3 秒，主人不用盯输入框里的闪烁光标。 -->
+      <div id="voice-echo" style="display:none"></div>
+      <!-- ⭐ 2026-11-10 重做：跟状态栏同一套玻璃材质 + 线性图标 + 在线状态点。
+           左侧呼吸点：灰=待机 / 青=在听 / 橙=在说，让"她在线"看得见。 -->
+      <div id="talk-wrap">
+        <span id="chat-hint" aria-hidden="true">Enter 发送 · Shift+Enter 换行</span>
+        <span id="chat-dot" aria-hidden="true"></span>
+        <textarea id="chat-input" rows="1" placeholder="跟小鱼说句话…"></textarea>
+        <button id="chat-mic" title="语音通话（点一下开始 / 再点挂断）" aria-label="语音通话">
+          <svg class="tw-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
+        </button>
+        <button id="chat-send" title="发送（Enter）" aria-label="发送">
+          <svg class="tw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-5.5 16-3-6.5z"/><path d="M11.5 14.5L20 5"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右键菜单由 pet.js 动态创建（#pet-ctxmenu）。
+       ⚠️ 2026-11-09 整改：旧的静态 #menu 已删除 —— 它和动态菜单同时存在，
+       是「右键菜单点不动 / 菜单项重复」的根源之一。 -->
+
+  <!-- 引擎库（Anime2.5DRig，MIT）+ 本页逻辑 -->
+  <script src="engine/ag-psd.min.js"></script>
+  <script src="engine/rigger.js"></script>
+  <script src="engine/renderer.js"></script>
+  <script src="engine/runtime.js"></script>
+  <script src="engine/genericparts.js"></script>
+  <script src="engine/motion-core.js"></script>
+  <script src="danmaku-fit.js?v=1"></script>
+  <script src="launch-burst.js"></script>
+  <script src="pet.js?v=135"></script>
+</body>
+</html>

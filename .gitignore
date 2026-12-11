@@ -1,0 +1,98 @@
+# 素材发布边界：默认 sprite 可发布，PSD 源文件不发布
+# 桌宠形象素材：
+#   · assets/pet/sprite/ = 内置小小鱼的运行包，随仓库发布（含 model.psd，引擎直载）
+#   · assets/pet/psd/    = PSD 分层源文件，主人私货，不进仓库
+assets/pet/psd/
+# 只挡 assets/pet 根目录下的旧光标图；不影响 assets/pet/sprite/ 里的页面素材
+assets/pet/*.png
+
+# ⚠️ 2026-10-25：这里原来有一条裸 `*.png`，它会把**页面真正要用的图**也挡掉
+#    （比如 tools/pet-page/engine 里的预览图），而且 `git add` 时完全不报错，
+#    等到别人克隆下来才发现少图。现在只挡"排查用的临时截图"。
+_scratch/
+_probe-*.png
+_shot-*.png
+*.shot.png
+# 本地一次性排障脚本（`_` 开头的 .mjs/.py/.ps1 一律不进仓库）——
+# 它们是"我这台机器上现在要查某个问题"用的，进仓库只会变成垃圾和隐私风险。
+# 正式的检查脚本放 tools/ 下、有名字、进 selfcheck。
+_*.mjs
+_*.py
+_*.ps1
+_deskpet-home/
+
+# 运行时数据 / 凭证
+*.log
+*.json.tmp
+
+# ─────────────────────────────────────────────────────────────
+# 宿主运行时产物（tools/pet-host/）
+#   历史教训（2026-10-25，从抖音插件那边学到的）：
+#   子目录里的 .gitignore，模式是**相对该子目录**的 ——
+#   写 `tools/pet-host/*.exe` 在子目录里等于去找 `tools/pet-host/tools/pet-host/*.exe`，
+#   一条都匹配不到 ⇒ exe / 微软的 DLL / 800MB 的 WebView2 用户目录全变成"可提交"。
+#   ⇒ 这些规则必须写在**根** .gitignore，用根相对路径。
+#   进仓库的只有我们自己写的源码：PetHost.cs / build-host.ps1 / launch*.cmd / 探针脚本。
+# ─────────────────────────────────────────────────────────────
+tools/pet-host/*.exe
+tools/pet-host/*.exe.bak
+tools/pet-host/*.pdb
+tools/pet-host/*.dll
+tools/pet-host/*.config
+tools/pet-host/trace.txt
+tools/pet-host/trace.txt.*
+tools/pet-host/pet-host-boot.log
+tools/pet-host/*.log
+tools/pet-host/*.pid
+tools/pet-host/.nuget-pkg/
+tools/pet-host/pet-udf/
+tools/pet-host/*-udf/
+tools/pet-host/*-udf-*/
+
+# Python / Node 环境
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+
+# 面板外观预览的产物（tools/panel-preview.mjs 生成的）—— 每次跑都会变，不进仓库
+tools/panel-preview.html
+tools/panel-preview.png
+
+# 状态目录的"兜底落点"（2026-11-07 实测）：
+#   没给 home、且 APPDATA/DSH_HOME 都没设时，插件会把状态目录落在**当前工作目录**
+#   下的 deskpet/（插件仓库里就会凭空长出一个 deskpet/，很难认）。
+#   这里挡住它，别让它进仓库。
+deskpet/
+
+# 编辑器 / 系统垃圾
+.vscode/
+.idea/
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+.git-commit-msg-*.txt
+
+# 备份文件不发布（files 白名单已同时改为显式列表保险）
+*.bak*
+# 探针样本二进制，与 .npmignore 对齐
+tools/_*.bin
+
+# 2026-11-08 语音提速：基准测量的本机数据（含时间戳/路径，不进发布包）
+tools/tts-bench-results.json
+
+tools/pet-host/.nuget-sharpdx/
+tools/pet-host/probe/*.exe
+tools/pet-host/probe/*.dll
+
+# PowerShell 模块缓存垃圾（2026-11-28 排查时落进仓库根目录的）
+Microsoft/
+
+# 排障截图可能带上桌宠形象或本机路径 —— 一律不进仓库（2026-11-28 教训）
+# 例外：docs/ui-redesign-apple-top.png 是纯设计稿，已确认干净
+# ⚠️ 2026-12-09：tools/verify-diary.png 是真实日记截图（含个人内容与 token 用量），已移出仓库
+docs/*.png
+tools/verify-*.png
+tools/_*.png

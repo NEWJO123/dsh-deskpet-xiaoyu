@@ -1,0 +1,116 @@
+/* ══════════════════════════════════════════════════════════════
+   鲸鱼虚拟指针层 —— 全屏透明置顶窗（WebView2）
+   ──────────────────────────────────────────────────────────────
+   · Win32 已做 NCHITTEST 全穿透 ⇒ 这份 CSS 里**不许出现 cursor**，
+     hover/active 之类鼠标样式也永远轮不到，别写。
+   · 背景必须 transparent、overflow 必须 hidden：
+     底色会把穿透窗变成一块实心板，溢出滚动条会顶出一圈灰边。
+   ══════════════════════════════════════════════════════════════ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;              /* 水泡/涟漪出屏的瞬间不能带出滚动条 */
+  background: transparent;       /* 全屏透明窗：任何底色都会毁掉整屏穿透 */
+  pointer-events: none;
+}
+
+#whale-root {
+  position: fixed; inset: 0;
+  overflow: hidden;
+  pointer-events: none;          /* 双保险：穿透不能只押在 Win32 一层 */
+  contain: layout style;
+}
+
+/* is-off / is-wait 只切 opacity，过渡交合成器走，不占 JS 主循环 */
+#whale-stage {
+  position: absolute; inset: 0;
+  opacity: 1;
+  transition: opacity .6s ease;
+}
+#whale-stage.is-wait { opacity: .75; }  /* 等待时整体退一档，别抢视线 */
+#whale-stage.is-off  { opacity: 0; }
+
+#whale {
+  position: absolute; left: 0; top: 0;
+  width: 60px; height: 36px;     /* 1/2 缩放（2026-10-31）：viewBox 仍是 0 0 120 72，等比缩小 */
+  will-change: transform;
+  /* 桌面壁纸千奇百怪，没这层影子鲸鱼会糊进浅色背景里 */
+  filter: drop-shadow(0 6px 10px rgba(30, 58, 138, .35));
+  z-index: 2;
+}
+
+.whale-tail { will-change: transform; }
+.whale-splash { opacity: .8; }
+.whale-beak { fill: none; stroke: none; }  /* 纯啄击参考点，不许画出来 */
+
+/* 特效层压在鲸鱼底下：水泡从身后冒出来才像划水 */
+#fx { position: absolute; inset: 0; z-index: 1; }
+
+.water {
+  position: absolute; left: 0; top: 0;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(124, 151, 255, .55);
+  background: radial-gradient(circle at 35% 30%,
+    rgba(255, 255, 255, .95), rgba(157, 180, 255, .4) 60%, rgba(124, 151, 255, .2));
+  will-change: transform, opacity;
+}
+
+.ripple {
+  position: absolute; left: 0; top: 0;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  border: 2px solid rgba(77, 107, 254, .55);
+  background: rgba(124, 151, 255, .12);
+  will-change: transform, opacity;
+}
+
+/* 文字/glyph 气泡：必须是 #whale 的兄弟节点 ——
+   塞进 #whale 会被整体 scaleX 连字一起镜像 */
+#bubble {
+  position: absolute; left: 0; top: 0;
+  max-width: 280px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(77, 107, 254, .25);
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 4px 14px rgba(31, 51, 128, .18);
+  color: #1F2937;
+  font: 12px/1.5 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity .35s ease;
+  z-index: 3;
+}
+#bubble.show { opacity: 1; }
+/* 气泡小尾巴：inherit 底色再转 45° 的方块角，指回鲸鱼 */
+#bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%; bottom: -5px;
+  width: 9px; height: 9px;
+  margin-left: -5px;
+  background: inherit;
+  border-right: 1px solid rgba(77, 107, 254, .25);
+  border-bottom: 1px solid rgba(77, 107, 254, .25);
+  border-bottom-right-radius: 3px;
+  transform: rotate(45deg);
+}
+/* 各情绪配色：glyph 模式换字色换边框，成败一眼可辨 */
+#bubble.b-alert { color: #D92D20; border-color: rgba(217, 45, 32, .4); background: rgba(255, 241, 240, .94); }
+#bubble.b-ok    { color: #067647; border-color: rgba(6, 118, 71, .35); background: rgba(237, 253, 243, .94); }
+#bubble.b-bad   { color: #5B6B8C; border-color: rgba(91, 107, 140, .4); background: rgba(243, 246, 251, .94); }
+#bubble.b-ask   { color: #4D6BFE; border-color: rgba(77, 107, 254, .4); background: rgba(240, 244, 255, .94); }
+
+/* wait 的黄色"…"徽标：透明度由 JS 每帧直写（脉冲），
+   这里不能再挂 transition —— 会跟逐帧写入打架 */
+#hint-dots {
+  position: absolute; left: 0; top: 0;
+  color: #FFC53D;
+  font: 700 18px/1 "Microsoft YaHei UI", system-ui, sans-serif;
+  letter-spacing: 2px;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, .8);
+  opacity: 0;
+  z-index: 3;
+}

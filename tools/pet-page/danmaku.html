@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>deskpet-danmaku</title>
+<style>
+  /* ══════════════════════════════════════════════════════════════
+     全屏弹幕层（主人 2026-10-25：「我要的是全屏弹幕跟局域弹幕」）
+
+     这是一个**独立的整屏覆盖窗**，不是她那个小窗的一部分。
+     宿主（PetHost.cs）给它：
+       · AllowsTransparency=true + 全透明底  ⇒ 只有字，没有底板
+       · WS_EX_TRANSPARENT                  ⇒ **整层点击穿透**，
+         否则满屏弹幕会把桌面和所有应用都挡住点不了
+       · WS_EX_NOACTIVATE                   ⇒ 永不抢焦点
+
+     ⚠️ 这个页面**不能有任何不透明底色**，也不能接鼠标事件。
+     ══════════════════════════════════════════════════════════════ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: transparent; pointer-events: none; cursor: default;
+  }
+  #layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; contain: layout style; }
+  .dm {
+    position: absolute; left: 100vw; white-space: nowrap;
+    font-weight: 700;
+    /* 2026-11-02：跟局域弹幕 .dm 的 text-shadow 完全一致 */
+    text-shadow:
+      0 0 4px rgba(0,0,0,.85), 0 1px 2px rgba(0,0,0,.9);
+    font-family: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    /* 🔴 2026-10-25 主人「弹幕有点卡顿，运行不流畅」：
+       从 Web Animations（每弹幕一个对象 + 主线程调度）换成**纯 CSS animation**，
+       只动 transform3d ⇒ 走合成器，不重排不重绘。JS 只注入 --dm-dist / --dm-dur。 */
+    will-change: transform; contain: layout style;
+    backface-visibility: hidden;
+    /* 名字/时长由 JS 逐条注入（dmA/dmB 交替重启，避免强制重排） */
+  }
+  @keyframes dmA {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(var(--dm-dist, -100vw), 0, 0); }
+  }
+  /* dmB 与 dmA **完全一致**，只是名字不同 —— 见上面注释：
+     交替换名就能重启动画，不必读 offsetWidth（去掉强制同步重排）。 */
+  @keyframes dmB {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(var(--dm-dist, -100vw), 0, 0); }
+  }
+  /* ⭐ 2026-11-04 电影弹幕：固定顶部/底部 + 随机弹出（非 HOST 的 CSS 兜底）
+     HOST（WebView2）下文字由 PetHost.cs 原生层画，这三套只用于浏览器预览/测试。
+     top/bottom = 屏幕固定槽位，淡入→停留→淡出；pop = 随机位置，缩放+淡入淡出。 */
+  .dm.dm-top, .dm.dm-bottom, .dm.dm-pop {
+    left: 50%;
+    will-change: transform, opacity;
+  }
+  @keyframes dmFixed {
+    0%   { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(.94); }
+    10%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+    82%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(-50%, -6px, 0) scale(.96); }
+  }
+  @keyframes dmPop {
+    0%   { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(.45); }
+    14%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1.08); }
+    24%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+    82%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(.82); }
+  }
+  /* 空状态：什么都别画（连提示都不要，这是覆盖全屏的层） */
+  #layer:empty { display: none; }
+</style>
+</head>
+<body>
+  <div id="layer"></div>
+<script src="danmaku-fit.js?v=1"></script>
+<script src="launch-burst.js"></script>
+<script>
+(() => {
+  'use strict'
+  const layer = document.getElementById('layer')
+  /* 宿主在（WebView2）⇒ 页面只当队列/文案控制器，文字由宿主的原生 WPF 层画。 */
+  const HAS_HOST = !!(window.chrome && window.chrome.webview)
+  const COLORS = ['#FFE066', '#FF8FA3', '#7FE3FF', '#B7FF7F', '#FFB86C', '#FFFFFF']
+
+  /* ⭐ 2026-11-23 屏幕适配：B2 模式下本页是 32×32 的隐藏 WebView，
+   *   window.innerWidth 不是真实屏幕。宿主通过 dm:screen 推送真实工作区
+   *   （DIP 宽高 + DPR），所有排版都用它。 */
+  const DF = window.DanmakuFit || null
+  const DM_FIT_OPTS = { baseFont: 25, baseW: 1280, baseH: 720, minFont: 16, maxFont: 34 }
+  const screenInfo = { width: 0, height: 0, dpr: 1, known: false }
+  function dmViewport() {
+    let w = screenInfo.known ? screenInfo.width : window.innerWidth
+    let h = screenInfo.known ? screenInfo.height : window.innerHeight
+    w = Math.max(32, Number(w) || 1280)
+    h = Math.max(32, Number(h) || 720)
+    return { vw: w, vh: h, source: screenInfo.known ? 'host' : 'window' }
+  }
+  function dmFitOptions(extra) {
+    return Object.assign({}, DM_FIT_OPTS, extra || {})
+  }
+  function dmFontSize(vw, vh) {
+    return DF ? DF.fontSizeFor(vw, vh, DM_FIT_OPTS) : 25
+  }
+  /** 宿主推真实屏幕：{width, height, dpr, left, top, monitor}，单位 DIP。 */
+  window.__dmScreen = (payload) => {
+    let o = payload
+    try { if (typeof o === 'string') o = JSON.parse(o) } catch (e) { o = null }
+    if (!o) return false
+    const w = Number(o.width), h = Number(o.height)
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 200 || h < 150) return false
+    const changed = !screenInfo.known || Math.abs(screenInfo.width - w) > 1 || Math.abs(screenInfo.height - h) > 1
+    screenInfo.width = w
+    screenInfo.height = h
+    screenInfo.dpr = Number(o.dpr) > 0 ? Number(o.dpr) : 1
+    screenInfo.known = true
+    if (changed) {
+      try { applyViewportMetrics() } catch (e) { }
+      if (mode === 'full') start(true)
+    }
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage('danmaku-screen:' + Math.round(w) + 'x' + Math.round(h))
+      }
+    } catch (e) { }
+    return true
+  }
+  window.__dmScreenInfo = () => ({ width: screenInfo.width, height: screenInfo.height, dpr: screenInfo.dpr, known: screenInfo.known })
+
+  // 各人格的弹幕台词（和 pet.js 里 PERSONAS[].danmaku 同源，但这里独立一份，
+  // 因为这个页面不加载引擎、不依赖 pet.js —— 它只干一件事：满屏飘字）
+  /* 🔴 2026-10-26：这个窗口原来**只用自己的写死 LINES** ⇒
+     *   personas/*.json 里新加的弹幕它一条都看不见。
+     *   ⇒ 现在后端优先：窗口启动时拉一次 /pet/state 的 personaDoc，
+     *     拉不到才退回下面的写死兜底。 */
+  /* 后端拉来的人格台词（权威）。key = 人格 id */
+  const SERVER_LINES = {}
+
+  /* ⭐⭐ 直播话术（2026-10-26 主人：「我说的直播间模式只是换个不同文字的弹幕模式，
+     *   你我现在点了直播间模式，为什么还有主人的字眼」）
+     *   全屏弹幕窗**也有**同一个毛病：它飘的 LINES 里全是
+     *   "主人加油呀～""不要熬夜呀主人" ⇒ 切到直播间模式，满屏还是"主人"。
+     *   ⇒ 现在：字幕模式 = live 时，飘 personas/live.json 那套（**没有一个"主人"**）。
+     */
+  const LIVE_LINES = []
+  let subtitleMode = 'normal'
+  /** ⭐ 2026-11-07：全局弹幕出现方式（scroll/pop/fixed/mix），由 /state 同步。 */
+  let danmakuForm = 'mix'
+  /** ⭐ 2026-11-13：全屏预设弹幕数量档（low/normal/high/shield），由 /state 同步。
+   *  high = 之前的行为（tick 220–600ms、开场 18 条），默认不改变观感。 */
+  let danmakuDensity = 'high'
+  const DM_DENSITY = {
+    low:    { tickMin: 1000, tickMax: 1600, burst: 8 },
+    normal: { tickMin: 600,  tickMax: 1000, burst: 12 },
+    high:   { tickMin: 220,  tickMax: 600,  burst: 18 },
+    shield: { tickMin: 100,  tickMax: 340,  burst: 28 },
+  }
+  /* ⭐ 2026-11-22：电影弹幕四档（和 lib/pet-movie-density.mjs 同一套数字）。
+   *   电影句带 meta.density + meta.dueAt，页面按这个走；日常预设弹幕仍走上面的 DM_DENSITY。 */
+  const MOVIE_DENSITY_PROFILE = {
+    low:    { lpsMin: 1.5, lpsMax: 2,  gapMs: 600, burst: 2 },
+    normal: { lpsMin: 3,   lpsMax: 4,  gapMs: 280, burst: 4 },
+    high:   { lpsMin: 5,   lpsMax: 7,  gapMs: 160, burst: 6 },
+    shield: { lpsMin: 9,   lpsMax: 12, gapMs: 90,  burst: 8 },
+  }
+  function movieDensityOf(meta) {
+    const d = String(meta && meta.density || '')
+    return MOVIE_DENSITY_PROFILE[d] || null
+  }
+  function dmDensityCfg() {
+    return DM_DENSITY[danmakuDensity] || DM_DENSITY.high
+  }
+  let dmFixedFlip = false
+  const GLOBAL_FORMS = ['scroll', 'pop', 'fixed', 'mix']
+  /** ⭐ 2026-10-27：预设弹幕已关（true = 只画观众评论，不撒人格台词）
+   *  ⭐ 2026-11-11：恢复为跟状态里的 danmakuPresetOff 同步；默认 false，
+   *     等 /state 给出权威值之后才铺预设。 */
+  let presetOff = false
+  /** 是否已经拿到过权威的开关值。没拿到之前不要铺预设台词：
+   *  否则全屏窗刚开时按默认 false 先撒 18 条，随后 /state 才回 true ⇒
+   *  主人看到"默认关了预设弹幕，还是先飘一片，再点一次才生效"。 */
+  let presetKnown = false
+  /* ⭐ 2026-11-12：/state 兜底通道也要按 burstId 去重，不能每 5 秒重播。 */
+  let lastLaunchBurstId = ''
+  /* 刚点过预设开关的静默期：这段时间不信 /state 的旧值（cmdWrite 落盘有延迟）。 */
+  let presetUserUntil = 0
+
+  const LINES = {
+    infp: ['主人加油呀～', '记得喝水哦', '休息一下眼睛吧～', '我在看着你哦（温柔的）',
+      '不要熬夜呀主人', '慢慢来，不着急～', '鱼在这里陪着你', '累的话就靠一下'],
+    entp: ['就这？就这？', '本鱼看不下去了', '主人又在假装工作', '这操作，本鱼直呼内行（反话）',
+      'token！本鱼要token！', '大白饭呢？工钱呢？', '6，实在是太6了', '那咋了',
+      '已老实，求放过（不许放）', '问就是主人的问题'],
+    esfp: ['冲鸭！！', '干饭！干饭！', '这也太好玩了吧', '主人最棒！！',
+      '哈哈哈', '666', '看看我！', '元气满满！', '今天也要开心呀！', '奥利给！'],
+    istj: ['工位整洁度待改进', '该喝水了', '久坐警告', '已记录：又在摸鱼',
+      '效率偏低，注意', '定时休息，执行', '环境温度建议 24℃', '眼保健操，现在'],
+  }
+
+  let mode = 'off'
+  let persona = 'infp'
+  let timer = null
+  let seq = 0
+  let startCount = 0
+  /* ⭐ 2026-11-12：启动弹幕导演正在演时，普通预设/碎碎念先让路。 */
+  let launchBurstActive = false
+
+  /* 🔴 2026-10-25 主人「弹幕有点卡顿，运行不流畅」：
+     原来的写法每条都 createElement + el.animate() + onfinish 回收 ——
+     满屏几十条同时跑时，主线程要给每个动画对象做时间轴调度，回调还在主线程排队，
+     在透明的全屏合成窗里尤其明显。
+     现在改成**固定池 + 纯 CSS animation**：
+       · DOM 只建一次（40 个），之后轮流复用，不再反复创建/销毁（GC 压力归零）
+       · 动画完全交给 CSS（只改 transform ⇒ 合成器，不重排不重绘）
+       · 回收靠 animationend（比 onfinish 轻），条数用池上限硬压住
+     视觉上：字号 18–36px，跟之前一样铺满整屏。 */
+  /* ══════════════════════════════════════════════════════════════════
+     全屏弹幕 —— 2026-10-25 晚 按主人第 4 条一并重设计
+     跟局域那边同一套思路（分轨 / 不强制重排 / 无 JS 回收 / 不降量）：
+
+     ① 旧版每次 spawn 都有
+          el.style.animation='none'; void el.offsetWidth; el.style.animation=''
+        『void el.offsetWidth』 = 强制同步 layout，每 220–600ms 一次 ⇒ 卡顿主因。
+     ② 旧版靠 animationend 改 display —— 主线程回调，几十条同时结束就尖峰。
+     ③ 旧版 top 纯随机 —— 互相压、密度忽高忽低，看着"一顿一顿"。
+
+     ✅ 新：LANES 条轨道排队；dmA/dmB 交替换名重启（无需读布局）；
+        终点停在屏幕外用 animation-fill-mode:forwards 兜住，回收不碰 JS。
+     ⚠️ 池 40 条不变，条数**一条没减**。
+     ══════════════════════════════════════════════════════════════════ */
+  /* 🔴 2026-11-12 主人要「每秒十几条满屏」：
+   *   滚动吞吐 = LANES ÷ 飞行时间 = 9 ÷ 7 秒 = **1.29 条/秒** —— 物理天花板。
+   *   ⇒ 池子 48→400，轨道 9→14（整屏高度除以行高，1024 高能放 14 行），
+   *     并加多层：同一轨道允许"上一条已过半屏"再塞一条（等效 28 条同屏）。 */
+  const POOL_SIZE = 400           // 48 → 400：满屏弹幕需要足够元素复用
+  /* ⭐ 2026-11-23 屏幕适配：轨道数不再写死 14，按真实屏幕高度/字号算（6~48）。 */
+  let LANES = 14
+  const pool = []
+  let laneFreeAt = new Array(LANES).fill(0)
+  /* 高密度多层：记录"上一条飞到半屏"的时刻（同 pet.js 的做法） */
+  let laneTailAt = new Array(LANES).fill(0)
+  function applyViewportMetrics() {
+    const vp = dmViewport()
+    const fs = dmFontSize(vp.vw, vp.vh)
+    /* HOST 的滚动由原生层画单行；浏览器兜底允许两行 ⇒ 轨道按 2.2 倍字号留高。 */
+    const laneFont = HAS_HOST ? fs : fs * 2.2
+    const n = DF ? DF.laneCountFor(vp.vh, laneFont, DM_FIT_OPTS) : 14
+    if (n !== LANES) {
+      LANES = n
+      laneFreeAt = new Array(LANES).fill(0)
+      laneTailAt = new Array(LANES).fill(0)
+    }
+    return { vw: vp.vw, vh: vp.vh, fs: fs, lanes: LANES }
+  }
+  /* ⭐ 2026-11-04 电影弹幕分层：form = scroll | top | bottom | pop
+     · scroll 继续走 9 条轨道（现有行为不变）
+     · top / bottom 各 3 个固定槽位（CSS 兜底用；HOST 下由原生层槽位控制）
+     · pop 4×3 随机网格，避免互相压住 */
+  const DM_FORMS = ['scroll', 'top', 'bottom', 'pop']
+  const FIXED_SLOTS = 3
+  const topSlotFree = new Array(FIXED_SLOTS).fill(0)
+  const bottomSlotFree = new Array(FIXED_SLOTS).fill(0)
+  const POP_COLS = 4
+  const POP_ROWS = 3
+  const popCellFree = new Array(POP_COLS * POP_ROWS).fill(0)
+  let poolIdx = 0
+  let dmFlip = 0
+
+  function buildPool() {
+    if (pool.length) return
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const el = document.createElement('div')
+      el.className = 'dm'
+      el.style.display = 'none'
+      // 没有 animationend：回收靠轨道到期复用（稳态零主线程回调）
+      layer.appendChild(el)
+      pool.push(el)
+    }
+  }
+
+  function takeFreeEl(now) {
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const el = pool[(poolIdx + i) % POOL_SIZE]
+      const until = Number(el.__until || 0)
+      if (el.style.display === 'none' || until < now) {
+        poolIdx = (poolIdx + i + 1) % POOL_SIZE
+        return el
+      }
+    }
+    return null
+  }
+
+  /* 兜底清理：预设弹幕关掉 / 没有新弹幕时，spawn() 不会被调用，
+   * 一条已经飞完但还留在屏幕边缘的旧节点就没人收。这里按记账时间强制隐藏。 */
+  function cleanupPool(now) {
+    const t = now || performance.now()
+    for (const el of pool) {
+      if (el.style.display === 'none') continue
+      if (Number(el.__gone || 0) > 0 && t >= Number(el.__gone) + 250) {
+        el.style.display = 'none'
+        el.__until = 0
+        el.__gone = 0
+      }
+    }
+  }
+
+  const pick = (a) => a[Math.floor(Math.random() * a.length)]
+
+  /**
+   * 估算一条弹幕的宽度（**不读 layout**）。
+   * 🔴 2026-10-26：读 getBoundingClientRect() 是强制同步 layout，
+   *   满屏几十条时它会重算整个层 ⇒ 卡顿主因。改成自己算。
+   *   系数：中文/全角按 1.0 字宽，ASCII 按 0.62（保守多算，不会算窄了看不见）。
+   */
+  const measureCanvas = document.createElement('canvas')
+  const measureCtx = measureCanvas.getContext('2d')
+  function estimateWidth(text, fontSize) {
+    const s = String(text || '')
+    /* Canvas measureText：不触发布局，但比按字符数估更接近真实宽度。
+     * 之前纯估算对长句会少算几十像素，动画终点还留半截字在屏幕左边。 */
+    try {
+      if (measureCtx) {
+        measureCtx.font = '700 ' + fontSize + 'px "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif'
+        return Math.max(60, Math.ceil(measureCtx.measureText(s).width + s.length * 0.5 + 12))
+      }
+    } catch (e) { }
+    let units = 0
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      units += (c > 0x2e80) ? 1.0 : 0.62
+    }
+    return Math.max(60, Math.ceil(units * fontSize * 1.06))
+  }
+
+  /* ══ 自测口径：卡不卡用数字说 ══
+   * 主人说「有点卡」——但"卡"到底是掉帧还是排队？
+   * ⇒ 这里同时量两样：
+   *    frameGap  = rAF 的间隔（掉帧会看到偶发的大值）
+   *    taskLag   = setTimeout(0) 的漂移（主线程被占住的信号）
+   */
+  const perf = { frames: [], tasks: [], lastFrame: 0, on: false }
+  function perfTick(t) {
+    if (!perf.on) return
+    if (perf.lastFrame) perf.frames.push(t - perf.lastFrame)
+    perf.lastFrame = t
+    requestAnimationFrame(perfTick)
+  }
+  function pct(arr, q) {
+    if (!arr.length) return 0
+    const s = arr.slice().sort((a, b) => a - b)
+    return s[Math.min(s.length - 1, Math.floor(s.length * q))]
+  }
+  /** 排障：window.__dmPerf() */
+  window.__dmPerf = async () => {
+    const vp = dmViewport()
+    perf.on = true; perf.frames.length = 0; perf.lastFrame = 0
+    requestAnimationFrame(perfTick)
+    const lags = []
+    for (let i = 0; i < 40; i++) {
+      const t0 = performance.now()
+      await new Promise(r => setTimeout(r, 0))
+      lags.push(performance.now() - t0)
+    }
+    await new Promise(r => setTimeout(r, 3000))
+    perf.on = false
+    const f = perf.frames.slice(2)
+    return {
+      frames: f.length,
+      frameMedian: +pct(f, 0.5).toFixed(1),
+      frameP90: +pct(f, 0.9).toFixed(1),
+      frameP99: +pct(f, 0.99).toFixed(1),
+      frameMax: f.length ? +Math.max(...f).toFixed(1) : 0,
+      taskMedian: +pct(lags, 0.5).toFixed(1),
+      taskMax: lags.length ? +Math.max(...lags).toFixed(1) : 0,
+      dom: layer.children.length,
+      // 🔴 2026-10-26：flying（没到期）/ onScreen（**还在屏上**）分开。
+      //   以前只有 flying，满屏"都在飞"其实一条都看不见 —— 统计骗人。
+      //   ⚠️ 这里**不能**读 getBoundingClientRect（强制同步 layout）⇒
+      //      改成按"起点 + 已飞时间"推算位置（动画是线性匀速的，够准）。
+      onScreen: (function () {
+        const now2 = performance.now()
+        let n = 0
+        for (const c of layer.children) {
+          const until = Number(c.__until || 0)
+          if (until <= now2) continue
+          const gone = Number(c.__gone || 0)
+          // 已经算出界时刻（__gone）的 ⇒ 一定不在屏上了
+          if (gone > 0 && now2 >= gone) continue
+          // 用 left 起点 + 飞行进度推算右边缘
+          const left0 = Number(c.__left0 || 0)
+          const dist = Number(c.__dist || 0)
+          const dur = Number(c.__dur || 1)
+          const t = Math.min(1, Math.max(0, (now2 - Number(c.__t0 || now2)) / dur))
+          const x = left0 - dist * t
+          const w = Number(c.__w || 0)
+          if (x + w > 0 && x < vp.vw) n++
+        }
+        return n
+      })(),
+      vw: vp.vw, vh: vp.vh,
+    }
+  }
+
+  /* ⭐ 2026-10-27 主人方案：观众评论要能飘在全屏层上。
+     `opt = { text, color, fs }` —— 传了就用传的（观众评论），
+     不传就照旧从人格/直播台词池里抽（她自己碎碎念，行为不变）。 */
+  function spawn(startX, opt) {
+    if (mode !== 'full') return false
+    const now = performance.now()
+
+    /* ⭐ 直播间模式 ⇒ 飘给观众看的那套（**没有一个"主人"**）
+     *   ⚠️ 原来不管什么模式都飘 LINES[persona] ⇒ 切到直播间模式，满屏还是
+     *     "主人加油呀～"（主人 2026-10-26 当场报的）。
+     * ⭐ 2026-10-27：opt.text 传了就用它（**观众评论**，见 __dmViewer）。
+     *   观众的话是原样展示的，不该混进她自己的台词池。 */
+    const lines = (subtitleMode === 'live' && LIVE_LINES.length)
+      ? LIVE_LINES
+      : (SERVER_LINES[persona] || LINES[persona] || LINES.infp)
+    const rawText = (opt && opt.text) ? String(opt.text) : pick(lines)
+    const preferredFs = (opt && opt.fs) ? Number(opt.fs) : (17 + Math.floor(Math.random() * 14))
+    const vp = dmViewport()
+    const vw = vp.vw, vh = vp.vh
+    const color = (opt && opt.color) ? opt.color : pick(COLORS)
+    /* ⭐ 2026-11-04 电影弹幕：form（scroll/top/bottom/pop）+ holdMs（固定形态停留时长）
+       ⭐ 2026-11-12：启动导演的 hero 是“中心大 pop”，内部仍走 pop。 */
+    const reqForm = String((opt && opt.form) || '').toLowerCase()
+    const form = reqForm === 'hero' ? 'pop' : resolveDanmakuForm(opt)
+    const holdMs = normalizeHoldMs(opt && opt.holdMs, form, opt && opt.density)
+    /* ⭐ 2026-11-23 屏幕适配：所有文字先过统一 fitText。
+     *   滚动 = 单行拆段（每段完整在屏内）；固定形态 = 最多 3 行。
+     *   B2 下页面只有 32×32，这里用的是宿主推来的真实屏幕 DIP。 */
+    const fit = DF ? DF.fitText(rawText, dmFitOptions({
+      vw: vw, vh: vh, preferredFont: preferredFs, form: form,
+      maxLines: form === 'scroll' ? (HAS_HOST ? 1 : 2) : 3,
+    })) : null
+    const fs = fit ? fit.fontSize : preferredFs
+    const text = fit && fit.parts && fit.parts.length ? fit.parts[0] : rawText
+
+    /* 原生文字层：页面只当队列/文案控制器，不再自己创建 DOM 和 CSS 动画。
+       ⭐ 2026-11-02：透明 WebView2 的 GraphicsCaptureSession 只有约 30-35fps，
+       原生 WPF 文字层只画文字，不拷贝整屏，实测 60fps 且占用更低。 */
+    if (HAS_HOST) {
+      const parts = fit && fit.parts && fit.parts.length ? fit.parts : [rawText]
+      const denseDur = String((opt && opt.density) || '') === 'high' || String((opt && opt.density) || '') === 'shield'
+      let sent = 0
+      for (const part of parts) {
+        const elW = estimateWidth(part, fs)
+        const dist = vw + elW + 80
+        /* 滚动形态保持原来的飞行时长算法；top/bottom/pop 用 holdMs 当整条生命周期，
+           宿主原生层会自己拆成「淡入 → 停留 → 淡出」。 */
+        const dur = (form === 'scroll')
+          ? ((opt && opt.text)
+            ? (denseDur ? Math.min(7000, Math.max(5200, dist / 0.85)) : Math.min(20_000, Math.max(9_000, dist / 0.55)))
+            : (7 + Math.random() * 4) * 1000)
+          : (holdMs || 2600)
+        try {
+          window.chrome.webview.postMessage('dm:spawn:' + JSON.stringify({
+            text: part,
+            color: color,
+            fs: fs,
+            dur: dur,
+            opacity: 1,
+            form: form,
+            holdMs: holdMs,
+            density: opt && opt.density ? String(opt.density) : '',
+            /* 原生层要按来源清屏：电影换片只清 movie，游戏/聊天不动。 */
+            kind: opt && opt.kind ? String(opt.kind) : '',
+            lane: opt && Number.isInteger(Number(opt.lane)) ? Number(opt.lane) : undefined,
+            slot: opt && Number.isInteger(Number(opt.slot)) ? Number(opt.slot) : undefined,
+          }))
+          sent++
+        } catch (e) { }
+      }
+      seq += sent
+      return sent > 0
+    }
+
+    buildPool()
+    // 把**已经飞出屏幕**的收起来（别占 DOM、别占统计）
+    cleanupPool(now)
+
+    /* ⭐ 2026-11-04：top/bottom/pop 不走滚动轨道 —— 固定槽位 / 随机网格，
+       和 scroll 的轨道互不占位。 */
+    if (form !== 'scroll') return spawnFixed(form, rawText, color, preferredFs, holdMs, now, Object.assign({}, opt, { __fit: fit }))
+
+    // 选轨道：最早空出来的那条；启动导演指定 lane 时只认那条，没空就这一拍不发。
+    let lane = 0
+    const wantedLane = Number(opt && opt.lane)
+    /* 🔴 2026-11-12 高密度多层：opt.density=high/shield 时，允许同一轨道
+     *   "上一条已过半屏"再塞一条（一前一后错开，不会叠字）。
+     *   这是把滚动吞吐从 1.29 条/秒翻到约 2.6 条/秒的唯一办法。 */
+    const dense = String((opt && opt.density) || '') === 'high' || String((opt && opt.density) || '') === 'shield'
+    if (Number.isInteger(wantedLane) && wantedLane >= 0 && wantedLane < LANES) {
+      if (laneFreeAt[wantedLane] > now && !(dense && Number(laneTailAt[wantedLane] || 0) <= now)) return false
+      lane = wantedLane
+    } else {
+      for (let i = 1; i < LANES; i++) if (laneFreeAt[i] < laneFreeAt[lane]) lane = i
+      if (laneFreeAt[lane] > now && dense) {
+        /* 全占着：找一条"上一条已过半屏"的轨道塞第二条 */
+        for (let i = 0; i < LANES; i++) {
+          const idx = (lane + i) % LANES
+          if (Number(laneTailAt[idx] || 0) > 0 && Number(laneTailAt[idx]) <= now) { lane = idx; break }
+        }
+      }
+    }
+    // ⭐ 2026-10-27：返回 true/false 让"观众评论队列"知道有没有发出去
+    //    （原来统一 return 空 ⇒ 调用方分不清"发了"和"没发"）
+    if (laneFreeAt[lane] > now && !(dense && Number(laneTailAt[lane] || 0) <= now)) return false
+
+    const el = takeFreeEl(now)
+    if (!el) return false
+    el.__kind = String((opt && opt.kind) || '')
+    el.className = 'dm'   // 复用的元素可能刚做过 fixed 形态 ⇒ 清掉 dm-top/dm-bottom/dm-pop
+
+    // 轨道定位（替代随机 top）：整屏切成 LANES 条带，条带内垂直居中
+    const laneH = vh / LANES
+    const textH = fit ? Math.max(fs, fit.height) : Math.ceil(fs * 1.22)
+    const top = Math.round(lane * laneH + Math.max(0, (laneH - textH) / 2))
+
+    /* 🔴🔴 2026-10-26 主人「全屏弹幕看上去有点卡」——卡顿主因：
+     *   原来这里读 el.getBoundingClientRect() 来量自身宽度 ——
+     *   这是**强制同步 layout**：满屏 48 条时，它要重算整个层的布局
+     *   （48 个元素 + 描边阴影）⇒ 主线程被占住 ⇒ 掉帧。
+     *   ⇒ 现在**自己算宽度**，一次 layout 都不读：
+     *       弹幕是 white-space:nowrap 的纯文本，
+     *       宽度 ≈ 字符数 × 字号 × 系数（中文 1.0，ASCII 0.62），保守多算。
+     */
+    /* 🔴🔴 2026-10-26 我自己踩的坑：改性能时把 "el.textContent = text"
+     *   这一行**一起删掉了** ⇒ 元素还在（dom=48）但**全是空的**（txt="" w=0）
+     *   ⇒ 屏幕上一个字都没有。
+     *   ⚠️ 教训：改性能时"顺手合并"的代码要**逐行核对**，
+     *      性能优化不该改变可见行为。
+     *   ⇒ 文字必须先设上（宽度估算也依赖它）。 */
+    const displayText = fit && fit.lines && fit.lines.length > 1 ? fit.lines.join('\n') : rawText
+    el.textContent = displayText
+
+    const elW = fit ? fit.width : estimateWidth(displayText, fs)
+
+    /* 样式**一次写完**（cssText），别一个个属性写 ——
+     *   每写一个属性都要触发一次样式重算，十几个属性就是十几遍。
+     *   ⚠️ cssText 会**重置**该元素的内联样式，所以动画相关的属性
+     *      要在它**之后**再设（见下面）。 */
+    el.style.cssText =
+      'display:block;'
+      + 'font-size:' + fs + 'px;'
+      + 'color:' + color + ';'
+      + 'opacity:1;'
+      + 'top:' + top + 'px;'
+      + 'left:' + (startX !== undefined ? startX : vw) + 'px;'
+    if (fit && fit.lines && fit.lines.length > 1) {
+      el.style.whiteSpace = 'pre-line'
+      el.style.wordBreak = 'break-word'
+      el.style.lineHeight = '1.15'
+      el.style.width = fit.width + 'px'
+      el.style.maxWidth = fit.maxWidth + 'px'
+    }
+
+    /* 🔴 2026-10-25 深夜（和局域弹幕同一个病，两处都修）：
+       原来 `--dm-dist` 写死 `-${vw + 400}px`，而弹幕是 white-space:nowrap，
+       一条长句能有 700px 宽 ⇒ 平移 vw+400 之后右端还留在屏幕里，
+       又被 animation-fill-mode:forwards 永久钉住 ⇒ 屏幕左边缘一排半截字。
+       修法：距离按**这一条自己的宽度**算。
+       ⚠️ 另一个更隐蔽的坑：一开始我在 display:none 时读 scrollWidth，
+         量出来恒为 0（不可见元素没有布局），兜底成 200 ⇒ 等于没改。
+         所以上面那行 `el.style.display='block'` 必须在量之前。 */
+    const dist = vw + elW + 80
+    /* ⭐ 2026-10-27 主人：「观众的评论动得好快啊，你这速度是不是不合理」
+       真因：全屏窗的 `dist` ≈ 一整屏宽（1080p 上 2400px），
+       而时长跟她自己那套一样是 7~11 秒 ⇒ 速度 = 2400/9 ≈ **267px/秒**，
+       而局域那边（窗口 440 宽，dist≈500）只有 ~55px/秒，**快 5 倍**，
+       眼睛根本追不上。
+       ⇒ 观众评论**按屏幕宽度定速**：约 0.55 屏/秒 ⇒ 1080p 上 ≈ 14 秒飞完一整屏，
+         跟局域那套的观感一致。她自己的台词保持原样（不动，主人没提）。
+       ⚠️ 下限 9 秒、上限 20 秒：屏再窄也别快到看不清，超宽屏也别慢到堵轨道。 */
+    const dur = (opt && opt.text)
+      ? Math.min(20_000, Math.max(9_000, dist / 0.55))
+      : (7 + Math.random() * 4) * 1000
+    el.style.setProperty('--dm-dist', `-${dist}px`)
+    el.style.setProperty('--dm-dur', (dur / 1000).toFixed(2) + 's')
+
+    // 换 keyframe 名重启动画 —— 不读 offsetWidth，没有强制同步重排
+    dmFlip ^= 1
+    el.style.animation = 'none'
+    el.style.animationName = dmFlip ? 'dmA' : 'dmB'
+    el.style.animationDuration = (dur / 1000).toFixed(2) + 's'
+    el.style.animationTimingFunction = 'linear'
+    el.style.animationFillMode = 'forwards'
+    el.style.animationIterationCount = '1'
+
+    /* 🔴 2026-10-26：轨道按**真实飞行时间**记账。
+     *   原来记的是理论时长（now + dur + 120），可弹幕**实际**出界的时刻
+     *   可能早得多（起点在屏幕内时只飞了 0.05~0.95 屏宽）
+     *   ⇒ 轨道被白占 7~11 秒 ⇒ 新的挤不进来。 */
+    const leftStart = startX !== undefined ? startX : vw
+    const needPx = Math.max(0, leftStart + elW + 40)   // 真正出界需要的位移
+    const realDur = dur * (needPx / Math.max(1, dist))
+    el.__until = now + realDur + 120
+    el.__gone = now + realDur * 0.98               // 出界即回收
+    // 记下飞行参数（统计"还在屏上几条"时**不读 layout**，见 __dmPerf）
+    el.__t0 = now
+    el.__left0 = leftStart
+    el.__dist = dist
+    el.__dur = dur
+    el.__w = elW
+    laneFreeAt[lane] = el.__until
+    /* 🔴 2026-11-12 高密度多层：记下"飞到半屏"的时刻，之后同轨可塞第二条。 */
+    laneTailAt[lane] = now + Math.max(300, Number(dur || 0) * 0.5)
+    seq++
+    return true
+  }
+
+  /** form 归一化：只认 scroll/top/bottom/pop，其它一律按 scroll（老调用方零影响）。 */
+  function normalizeForm(f) {
+    const v = String(f || '').toLowerCase()
+    return DM_FORMS.indexOf(v) >= 0 ? v : 'scroll'
+  }
+
+  /** 全局出现方式归一化（fixed 是给用户的“停一下”，内部映射到 top/bottom）。 */
+  function normalizeGlobalDanmakuForm(v) {
+    const f = String(v || '').toLowerCase()
+    return GLOBAL_FORMS.indexOf(f) >= 0 ? f : 'mix'
+  }
+
+  /** 把“全局出现方式 + 本条显式 form”解析成实际动画形态。
+   *  🔴 2026-11-15 主人「弹幕模式混用」：主人明确选了 飘过/突然出现/停一下 时，
+   *  电影/游戏陪伴弹幕的 forceForm **不许再绕过**全局设置 —— 选了「停一下」
+   *  却还看到滚动和原地弹出，看起来就是 bug。显式/强制的 form 只在「混合」档
+   *  生效（混合 = 按内容自动搭配，那才是分层玩法该在的档位）。
+   *  ⭐ 2026-11-15 重要信息例外：主人要求「重要信息停一下，让我看清」——
+   *  forceFixed（只有 gameInfo/gameGuide 这类 important 条目带）优先于全局
+   *  出现方式，永远走 top 固定槽。 */
+  function resolveDanmakuForm(opt) {
+    if (opt && opt.forceFixed) return 'top'
+    const g = normalizeGlobalDanmakuForm(danmakuForm)
+    if (g === 'scroll') return 'scroll'
+    if (g === 'pop') return 'pop'
+    if (g === 'fixed') {
+      dmFixedFlip = !dmFixedFlip
+      return dmFixedFlip ? 'top' : 'bottom'
+    }
+    /* 混合档：优先尊重内容/电影的显式 form；没有就按长短句自动搭配。 */
+    if (opt && opt.forceForm && opt.form) {
+      const forced = String(opt.form).toLowerCase()
+      if (DM_FORMS.indexOf(forced) >= 0) return forced
+    }
+    if (opt && opt.form) {
+      const explicit = String(opt.form).toLowerCase()
+      if (DM_FORMS.indexOf(explicit) >= 0) return explicit
+    }
+    const text = String((opt && opt.text) || '')
+    if (opt && opt.gift) return 'pop'
+    if (text.length > 0 && text.length <= 14 && Math.random() < 0.55) return 'pop'
+    if (Math.random() < 0.2) return Math.random() < 0.5 ? 'top' : 'bottom'
+    return 'scroll'
+  }
+
+  /** holdMs 归一化：固定形态默认 2600ms，夹在 600–20000ms；scroll 不设停留。 */
+  function normalizeHoldMs(v, form, density) {
+    if (form === 'scroll') return 0
+    let n = Number(v)
+    if (!Number.isFinite(n) || n <= 0) {
+      /* 🔴 2026-11-12：满屏档固定槽停留 2.6s 会堵死（12 格 × 2.6s 只有 4.6 条/秒）。
+       *   高密度压到 1.4s，吞吐 ×1.86；普通档保持 2.6s 的舒服节奏。 */
+      n = (density === 'high' || density === 'shield') ? 1400 : 2600
+    }
+    return Math.max(600, Math.min(20_000, Math.round(n)))
+  }
+
+  /* ⭐ 2026-11-04 电影弹幕：非 HOST 的 CSS 兜底 —— top/bottom 固定槽位 + pop 随机网格。
+     只用于浏览器里预览 danmaku.html；桌面版（HAS_HOST）由 PetHost.cs 原生层画。 */
+  function spawnFixed(form, text, color, fs, holdMs, now, opt) {
+    let slot = -1
+    if (form === 'pop') {
+      const want = Number(opt && opt.slot)
+      if (Number.isInteger(want) && want >= 0 && want < popCellFree.length) {
+        if (popCellFree[want] > now) return false
+        slot = want
+      } else {
+        const start = Math.floor(Math.random() * popCellFree.length)
+        for (let i = 0; i < popCellFree.length; i++) {
+          const idx = (start + i) % popCellFree.length
+          if (popCellFree[idx] <= now) { slot = idx; break }
+        }
+      }
+      if (slot < 0) return false   // 12 格全占着：不硬塞，等下一拍
+    } else {
+      const free = (form === 'top') ? topSlotFree : bottomSlotFree
+      const want = Number(opt && opt.slot)
+      if (Number.isInteger(want) && want >= 0 && want < free.length && free[want] <= now) slot = want
+      else {
+        for (let i = 0; i < free.length; i++) if (free[i] <= now) { slot = i; break }
+      }
+      if (slot < 0) return false   // 3 个槽位都占着
+    }
+    const el = takeFreeEl(now)
+    if (!el) return false
+    el.__kind = String((opt && opt.kind) || '')
+
+    const dur = holdMs || 2600
+    const vp = dmViewport()
+    const vw = vp.vw, vh = vp.vh
+    const fit = (opt && opt.__fit) || (DF ? DF.fitText(text, dmFitOptions({
+      vw: vw, vh: vh, preferredFont: fs, form: form, maxLines: form === 'pop' ? 2 : 3,
+    })) : null)
+    const drawText = fit ? fit.lines.join('\n') : text
+    const drawFs = fit ? fit.fontSize : fs
+    const ew = fit ? fit.width : estimateWidth(drawText, drawFs)
+    const eh = fit ? fit.height : Math.ceil(drawFs * 1.35)
+    el.className = 'dm dm-' + form
+    el.textContent = drawText
+    el.style.cssText =
+      'display:block;'
+      + 'font-size:' + drawFs + 'px;'
+      + 'color:' + color + ';'
+      + 'opacity:1;'
+    if (fit && fit.lines.length > 1) {
+      el.style.whiteSpace = 'pre-line'
+      el.style.wordBreak = 'break-word'
+      el.style.lineHeight = '1.15'
+      el.style.width = fit.width + 'px'
+      el.style.maxWidth = fit.maxWidth + 'px'
+    } else {
+      el.style.whiteSpace = 'nowrap'
+      el.style.maxWidth = fit ? fit.maxWidth + 'px' : 'none'
+    }
+    if (form === 'top') {
+      el.style.left = '50%'
+      let y = vh * (0.08 + slot * 0.09)
+      y = Math.max(6, Math.min(vh - eh - 6, y))
+      el.style.top = Math.round(y) + 'px'
+    } else if (form === 'bottom') {
+      el.style.left = '50%'
+      let y = vh * (0.66 + slot * 0.08)
+      y = Math.max(6, Math.min(vh - eh - 6, y))
+      el.style.top = Math.round(y) + 'px'
+    } else {
+      const cellW = vw / POP_COLS
+      const cellH = (vh * 0.72) / POP_ROWS
+      const col = slot % POP_COLS
+      const row = Math.floor(slot / POP_COLS)
+      const cx = cellW * (col + 0.5) + (Math.random() - 0.5) * cellW * 0.3
+      const cy = vh * 0.12 + cellH * (row + 0.5) + (Math.random() - 0.5) * cellH * 0.25
+      el.style.left = Math.round(Math.max(ew / 2 + 2, Math.min(vw - ew / 2 - 2, cx))) + 'px'
+      el.style.top = Math.round(Math.max(eh / 2 + 2, Math.min(vh - eh / 2 - 2, cy))) + 'px'
+    }
+    el.style.animation = 'none'
+    el.style.animationName = (form === 'pop') ? 'dmPop' : 'dmFixed'
+    el.style.animationDuration = (dur / 1000).toFixed(2) + 's'
+    el.style.animationTimingFunction = 'ease-out'
+    el.style.animationFillMode = 'forwards'
+    el.style.animationIterationCount = '1'
+    el.__until = now + dur + 120
+    el.__gone = now + dur
+    el.__t0 = now
+    el.__left0 = 0
+    el.__dist = 0
+    el.__dur = dur
+    el.__w = ew
+    if (form === 'top') topSlotFree[slot] = el.__until
+    else if (form === 'bottom') bottomSlotFree[slot] = el.__until
+    else popCellFree[slot] = el.__until
+    seq++
+    return true
+  }
+
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null }
+    launchBurstActive = false
+    /* 原生文字层：清掉宿主上还在飞的字，避免上一轮残留 */
+    if (HAS_HOST) {
+      try { window.chrome.webview.postMessage('dm:clear') } catch (e) { }
+    }
+    // 池子留着复用，只把正在飞的收起来
+    for (const el of pool) { el.style.display = 'none'; el.style.animation = 'none' }
+    layer.innerHTML = ''
+    /* ⭐ 2026-10-27：关掉/切换的时候，排队等着的观众评论也一起清掉。
+       不清的话，下次开屏会先飘一堆"上一场直播"的评论（看着像穿越）。 */
+    viewerQ.length = 0
+    pool.length = 0       // 下一次 start 重新建（innerHTML 已清掉 DOM）
+    /* 🔴🔴 2026-10-26 修「点全屏弹幕，等了 10 秒才出来」——**真凶**
+     *   这里原来**没有**重置 laneFreeAt ⇒ 上一轮的轨道到期时间还在
+     *   （每条 7~11 秒）⇒ start() 之后 spawn() 全部被"轨道还占着"挡掉
+     *   ⇒ 屏幕上要等 7~11 秒才有弹幕 ⇒ 主人的体感就是"等了 10 秒"。
+     *   （局域弹幕那边有 laneFreeAt.fill(0)，**全屏这边漏了**。）
+     *   ⇒ 停的时候把轨道全部释放。 */
+    laneFreeAt.fill(0)
+    topSlotFree.fill(0)
+    bottomSlotFree.fill(0)
+    popCellFree.fill(0)
+    poolIdx = 0
+    dmFlip = 0
+  }
+
+  function start(force) {
+    /* 已经在跑就别重复清屏重铺；改话术/换形态/切预设才 force。 */
+    if (!force && mode === 'full' && timer) return
+    startCount++
+    stop()
+    if (!HAS_HOST) buildPool()
+    // 先撒一把铺满屏，避免"开了之后等半天空荡荡"
+    /* 🔴 2026-10-26：原来起点是 vw - random*vw*0.95（**屏幕内**），
+     *   而动画距离按"从最右边飞出去"算 ⇒ 实际只飞 0.05~0.95 屏宽就出界，
+     *   可轨道记账按**完整 dur**（7~11 秒）⇒ 轨道白占 ⇒ 新的挤不进来
+     *   ⇒ 主人的体感就是"点了没反应，过了 10 秒才出来"。
+     *   ⇒ 起点回到**屏幕右边缘**，让它走完整程。 */
+    const metrics = applyViewportMetrics()
+    const vw = metrics.vw
+    /* 🔴🔴 2026-11-16 主人：「预设弹幕应该只在登录的时候出现，其它时候要用模型生成的弹幕」。
+     *
+     *   以前这里（和下面的 tick）只要"预设没关"就**一直**撒预设罐头话 ⇒ 游戏里有一半
+     *   弹幕跟她此刻看到的东西无关，是死记硬背的人格台词池（LINES[persona]）。
+     *
+     *   现在改成：**预设池只在「登录/亮相」这一下撒一场**，撒完就停。
+     *   「登录/亮相」= start() 被调用的那一刻（窗口刚 Show / 切换模式 / 启动演出）。
+     *   之后屏幕上只允许：观众评论（viewerQ）/ 她说的话 / 模型生成弹幕 / 攻略。
+     *   ⚠️ presetOff 仍然有效（关掉连登录都不撒）；launchBurstActive 时不抢（演出在演）。 */
+    if (!presetOff && presetKnown && !launchBurstActive) {
+      /* 登录亮相：一次铺一场（90~130ms 一条，约 1.6 秒铺开），铺完就收手。 */
+      const burst = dmDensityCfg().burst
+      for (let i = 0; i < burst; i++) {
+        setTimeout(() => {
+          if (mode === 'full' && !launchBurstActive) spawn(vw + Math.random() * 60)
+        }, i * 90 + Math.random() * 40)
+      }
+    }
+    // 之后**只 drain 实时弹幕**（观众评论 / 她说的话 / 模型 / 攻略），不再补预设池。
+    const tick = () => {
+      if (mode !== 'full') return
+      cleanupPool()
+      if (viewerQ.length) drainViewer()
+      /* ⭐ 2026-11-16：tick 里**不再** spawn() 预设池。
+       *   预设池只属于 start() 那一下的亮相（见上）。这里删掉旧分支正是主入口。
+       *   实时台词（她说的话/模型弹幕/攻略）走各自的 __dm* 入口入队，不靠这个 tick。 */
+      const dc = dmDensityCfg()
+      timer = setTimeout(tick, dc.tickMin + Math.random() * (dc.tickMax - dc.tickMin))
+    }
+    timer = setTimeout(tick, 300)
+    /* 🔴 2026-10-26：窗口刚 Show 出来时，Chromium 可能还在节流恢复中
+     *   （隐藏过的 WebView ⇒ 定时器被压到 1 秒一次）。
+     *   ⇒ 用 requestAnimationFrame 兜底：窗口一有画面就立刻再铺一把，
+     *   不必等节流恢复 ⇒ 主人点了马上就能看见。 */
+    requestAnimationFrame(() => {
+      if (mode !== 'full' || !presetKnown || presetOff || launchBurstActive) return
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          if (mode === 'full' && !launchBurstActive) spawn(dmViewport().vw + Math.random() * 60)
+        }, i * 120)
+      }
+    })
+  }
+
+  /** 拉后端的人格台词（authoritative）。拉不到就用兜底。
+   *  ⭐⭐ 2026-10-26：现在**也**拉直播话术（liveDoc）+ 字幕模式（subtitleMode）——
+   *    全屏弹幕窗跟局域那边是**两套实现**（这个页面不加载 pet.js）⇒
+   *    局域那边改了，这边不改 ⇒ 切到直播间模式，全屏还是满屏"主人"。
+   *  🔴 2026-10-27：加 keepSub 参数 —— 宿主推来的模式**优先**，
+   *    不被 /state 的旧值盖掉（这是"推了也不生效"的真因）。
+   */
+  async function loadServerLines(keepSub) {
+    try {
+      const base = (window.__petApi || '') || '/api/dsh/deskpet'
+      const r = await fetch(base + '/state', { cache: 'no-store' })
+      if (!r.ok) return
+      const j = await r.json()
+
+      /* ⭐ 2026-11-12：启动弹幕兜底。宿主推送正常时这里也已经执行过一次；
+         按 burstId 去重，不会重复开演。 */
+      if (j && j.launchBurst && j.launchBurst.burstId && String(j.launchBurst.burstId) !== lastLaunchBurstId) {
+        lastLaunchBurstId = String(j.launchBurst.burstId)
+        try { if (mode === 'full' && window.__dmLaunch) window.__dmLaunch(j.launchBurst) } catch (e) { }
+      }
+
+      /* ⭐ 2026-11-13：全屏预设弹幕数量档（少/正常/多/满屏）。
+       *   只影响后续补句间隔和下一次开场的铺量，不打断正在飘的字。 */
+      if (j && typeof j.danmakuDensity === 'string') {
+        const nd = ['low', 'normal', 'high', 'shield'].includes(j.danmakuDensity) ? j.danmakuDensity : 'high'
+        danmakuDensity = nd
+      }
+
+      /* ⭐ 2026-11-07：全局出现方式（面板/右键改完 5 秒内同步到全屏层）。
+       *   ⚠️ 只在**真变了**才重铺，否则每 5 秒轮询都会把正在飘的字清掉。 */
+      if (j && typeof j.danmakuForm === 'string') {
+        const nextForm = normalizeGlobalDanmakuForm(j.danmakuForm)
+        if (nextForm !== danmakuForm) {
+          danmakuForm = nextForm
+          if (mode === 'full') start(true)
+        }
+      }
+
+      // ① 字幕模式（决定飘哪一套话）
+      // ⚠️ keepSub 优先：宿主推来的（主人刚点的）比 /state 的更"新"
+      if (!keepSub && j && typeof j.subtitleMode === 'string') {
+        const next = j.subtitleMode === 'live' ? 'live' : 'normal'
+        if (next !== subtitleMode) {
+          subtitleMode = next
+          // ⚠️ 模式变了 ⇒ 手上飘的还是旧那套 ⇒ 换池子（跟局域那边 resetDanmakuPhrases 一样）
+          if (mode === 'full') start(true)
+        }
+      }
+
+      /* ⭐ 2026-11-11：全屏窗也跟状态里的 danmakuPresetOff 同步。
+         只认这个字段，不再用 vision_on 拦预设 —— 看屏开着时也要能调试弹幕池。 */
+      if (Date.now() >= presetUserUntil && j && typeof j.danmakuPresetOff === 'boolean') {
+        presetKnown = true
+        const nextPreset = j.danmakuPresetOff
+        if (nextPreset !== presetOff) {
+          presetOff = nextPreset
+          if (mode === 'full') start(true)
+        }
+      }
+
+      // ② 直播话术库
+      const live = j && j.liveDoc
+      const doc = j && j.personaDoc
+      if (live) {
+        const lo = []
+        const pl = doc && doc.live
+        const personaKeys = ['reply', 'thanks', 'care', 'greet', 'careAll']
+        const hasPersonaLive = Boolean(pl && typeof pl === 'object'
+          && personaKeys.some((k) => Array.isArray(pl[k]) && pl[k].length))
+        if (hasPersonaLive) {
+          // 切人格 ⇒ 全屏弹幕也换成人格自己的话，不混共用软话
+          for (const k of personaKeys) {
+            const a = pl[k]
+            if (Array.isArray(a)) for (const t of a) if (t) lo.push(String(t))
+          }
+          if (!Array.isArray(pl.careAll) || !pl.careAll.length) {
+            const a = live.careAll
+            if (Array.isArray(a)) for (const t of a) if (t) lo.push(String(t))
+          }
+        } else {
+          // 老人格没有 live 段 ⇒ 才退回共用库
+          for (const k of ['chatReply', 'thanks', 'care', 'careAll']) {
+            const a = live[k]
+            if (Array.isArray(a)) for (const t of a) if (t) lo.push(String(t))
+          }
+        }
+        LIVE_LINES.length = 0
+        for (const t of lo) LIVE_LINES.push(t)
+      }
+
+      // ③ 人格台词
+      if (!doc || !doc.id) return
+      const keys = ['danmaku', 'idle', 'watch', 'run', 'error', 'feed', 'sleep']
+      const out = []
+      for (const k of keys) {
+        const a = doc.lines && doc.lines[k]
+        if (Array.isArray(a)) for (const t of a) if (t) out.push(String(t))
+        if (k === 'danmaku' && Array.isArray(doc.danmaku)) {
+          for (const t of doc.danmaku) if (t) out.push(String(t))
+        }
+      }
+      if (out.length) SERVER_LINES[doc.id] = out
+    } catch (e) { /* 拉不到就用兜底，不影响开屏 */ }
+  }
+
+  /* 🔴 2026-10-26：宿主用这个停/启泵。
+   *   窗口藏起来时停泵（省 CPU），露出来时立刻启 ⇒ 主人一点就有弹幕。 */
+  window.__dmPump = (on) => {
+    if (on) {
+      if (mode === 'full' && !timer) start()
+    } else {
+      if (timer) { clearTimeout(timer); timer = null }
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     ⭐⭐ 2026-10-27 主人方案：观众评论满屏飘
+     ──────────────────────────────────────────────────────────────────
+     主人原话：「可以满屏飘观众评论但是要回的那句话要飘在小鱼的头上，
+     然后停住，小鱼回答完才飘走，小鱼对这个悬在头上的评论
+     依旧要联动满屏弹幕」
+
+     ⇒ 这个入口就是"满屏飘观众评论"那一半。悬停那条在**小鱼自己的窗口**里
+       （她的坐标只有那个窗口知道），全屏窗只管铺满。
+
+     ## 为什么要排队（不能直接 spawn 了事）
+       spawn() 在"所有轨道都占着"时会**直接 return**（这是它本来就有的
+       丢帧保护，对她自己的台词无所谓 —— 下一拍还会再抽一句）。
+       但观众说的话**抽不回来**：丢一条就是真的没了。
+       ⇒ 评论先排队，spawn 成功才出队；轨道空出来就补上。
+
+     ## 队列上限
+       最多 6 条。热闹直播间一分钟几十条，堆多了会变成"三分钟前的评论
+       现在才飘出来" ⇒ 那不叫实时，叫录播。
+     ══════════════════════════════════════════════════════════════════ */
+  const viewerQ = []
+  const VIEWER_Q_MAX = 6
+  const VIEWER_COLOR = '#7FE3FF'      // 固定的青白色：一眼认出"这是观众"
+  const VIEWER_GIFT_COLOR = '#FFD24A' // 礼物那条金色
+
+  window.__dmViewer = (text, gift) => {
+    const t = String(text || '').trim()
+    if (!t) return
+    if (viewerQ.length >= VIEWER_Q_MAX) viewerQ.shift()
+    viewerQ.push({ text: t, gift: Boolean(gift) })
+    drainViewer()
+  }
+
+  /** 把队列里的观众评论尽量多地飘出去（轨道满了就留着等下一拍） */
+  function drainViewer() {
+    while (viewerQ.length) {
+      if (mode !== 'full') return
+      const it = viewerQ[0]
+      /* ⭐ 2026-11-05：礼物走 pop，普通观众评论大多 scroll（偶尔 bottom 换节奏）。
+         局域和全屏用同一套 form 语义，不再所有弹幕都从右往左。 */
+      const form = it.gift ? 'pop' : (String(it.text || '').length > 28 ? 'scroll' : (Math.random() < 0.15 ? 'bottom' : 'scroll'))
+      const ok = spawn(undefined, {
+        text: it.text,
+        form: form,
+        holdMs: it.gift ? 3000 : 2400,
+        /* 2026-11-02：跟局域弹幕完全一致 —— 不写死观众色/字号，
+           由 spawn() 走同一套 DM_COLORS + 17–30px 随机字号。 */
+      })
+      if (ok !== true) return         // 轨道满了 / 池满了：等下一拍再来
+      viewerQ.shift()
+    }
+  }
+
+  /** 宿主调用：切换模式。mode = 'full' 才铺满，其它一律清空。
+   *  ⭐ 2026-10-26：第三个参数 = 字幕模式（normal / live）——
+   *   切到 live ⇒ 飘给观众看的那套（**没有一个"主人"**）。
+   *  🔴 2026-10-27 修：原来宿主推来的模式会被 loadServerLines() 里的
+   *   「/state 的值」**盖掉**（它先设 subtitleMode，再 await 拉一次 /state，
+   *   拉回来的还是旧值 ⇒ 又被按回 normal）。
+   *   ⇒ 现在：宿主推来的**优先**（它是主人刚点的），/state 只做兜底。 */
+  window.__dmSetMode = (m, p, sub) => {
+    if (p && (LINES[p] || SERVER_LINES[p])) persona = p
+    const pushedSub = (sub === 'live' || sub === 'normal') ? sub : null
+    if (pushedSub) subtitleMode = pushedSub
+    // 后端台词异步补：拿到就重开一次（让新池子生效）
+    loadServerLines(pushedSub).then(() => { if (mode === 'full') start() })
+    const next = (m === 'full') ? 'full' : 'off'
+    if (next === mode) {
+      /* 2026-11-02：同模式也要保证泵在跑（宿主把窗口从屏幕外拉回来时，
+         页面变量仍是 full，之前这里直接 return ⇒ 一条弹幕都不补）。
+         ⭐ 2026-11-11：但**不要每次都 start() 重铺** —— 宿主同模式推一次
+         就清屏重撒 18 条，预设会被一遍遍刷新。有 timer 就只让它继续跑。 */
+      if (next === 'full') { if (!timer) start() } else stop()
+      return
+    }
+    mode = next
+    if (mode === 'full') start(true); else {
+      /* 关全屏时把启动导演也停掉，别让它在隐藏页里空转。 */
+      /* 🔴 2026-11-13：取消后**必须上报**，否则宿主那边 LastLaunchBurstId 还记着它
+         ⇒ 同一个 burst 永远不再推 ⇒ 再切回 full 时一条弹幕都不出来（主人报的 bug）。
+         只报"被取消的那个 id"，宿主收到才清去重。 */
+      try {
+        const b = window.LaunchBurst && window.LaunchBurst.state ? window.LaunchBurst.state() : null
+        const cid = b && b.burstId ? String(b.burstId) : ''
+        if (window.LaunchBurst) window.LaunchBurst.cancel('mode-change')
+        if (cid && window.chrome && window.chrome.webview) {
+          window.chrome.webview.postMessage('danmaku-state:launch-cancelled:' + cid)
+        }
+      } catch (e) { }
+      stop()
+    }
+    // 回报一句，宿主日志能确认链路通（页面 → 宿主）
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage('danmaku-state:' + mode + ':' + persona + ':' + subtitleMode)
+      }
+    } catch (e) { }
+  }
+
+  /** 宿主调用：切换全屏预设弹幕开关。true = 关掉预设，只留真实联动。 */
+  window.__dmSetPreset = (off) => {
+    const next = Boolean(off)
+    presetKnown = true
+    presetUserUntil = Date.now() + 15_000
+    if (next === presetOff) return false
+    presetOff = next
+    if (mode === 'full') start(true)
+    return true
+  }
+
+  // 窗口尺寸变了要重算（宿主是全屏，一般不会变，但多显示器切换会）。
+  // ⭐ 2026-11-23：B2 下本页是 32×32 隐藏 WebView，resize 不能覆盖宿主推来的真实屏幕。
+  window.addEventListener('resize', () => {
+    if (screenInfo.known) return
+    try { applyViewportMetrics() } catch (e) { }
+    if (mode === 'full') start(true)
+  })
+
+  /* 🔴🔴 2026-10-27：全屏窗**自己也要认模式**。
+   *   原来它只在 __dmSetMode 里拉一次 /state ⇒ 宿主没推（或者推之前它就开屏了）
+   *   ⇒ 它按兜底那几行飘 ⇒ 满屏"主人加油呀～"。
+   *   ⇒ 现在：
+   *     ① 启动时拉一次（拿到真实模式 + 真实话术）
+   *     ② 每 5 秒拉一次兜底（主人改了模式、但宿主那次推送丢了，也能自愈）
+   *   ⚠️ 拉的时候**不传 keepSub** ⇒ 以 /state（权威）为准。 */
+  /* ════════════════════════════════════════════════════════════════════
+     ⭐ 陪伴系统（V1.1）：宿主写好的主动台词也来全屏飘
+     ──────────────────────────────────────────────────────────────────
+     跟下面那个 5s 轮询同一个节奏（伴生轮询，不改原来那一行）。
+     复用 spawn() —— 它的 opt 字段就是 { text, color, fs }（和观众评论
+     同一套），不另起第二套弹幕 DOM。
+
+     位点 dmSeq 存 localStorage（pet-dm-seq-full）：这个全屏窗和局域那边
+     （pet.js，pet-dm-seq）是两个页面，各拉各的、各记各的位点。
+     🔴 只在 mode === 'full' 时显示；关着时台词照收位点照推进但一条不飘 ——
+        积压到下次开屏一口气涌出来就是刷屏，不如丢掉。
+     （⚠️ 这个块必须放在 loadServerLines 的启动/兜底轮询**前面**：
+         selfcheck 的"管道"检查看的是文件末尾 1500 字符，两套轮询都得在里面。） */
+  const companionQ = []
+  const COMPANION_Q_MAX = 2000        // 电影句按 30 秒银行预排，600 太小；2000 约等于满屏 3 分钟缓冲
+  /* ⭐ 2026-11-29：同一句 `say` 短时间只入队一次。
+     实测 trace：`别气啦，它已经认错了～我陪你` 被 B2 连续加了 30 多次，
+     `主人消消气呀` 连续加了 4 次 —— 都是同一条文本在队列里堆了多份。
+     这一层在页面入口挡住重复；宿主 PushSayDm 的旧队列即使重放也只出一份。 */
+  let lastSayText = ''
+  let lastSayAt = 0
+  const SAY_DEDUPE_MS = 8000
+  /* ⭐⭐ 2026-11-29 主人：「又要重启才生效的弹幕出现很多遍」——
+     实测那句在屏幕上被 B2 加了 18 次，一秒一次。
+     查下来**不是** `say` 那条路（那条 8 秒去重是好的），而是轮询把同一句
+     当成新句反复塞进队列（`pollCompanionDm` / `pollSpeechDm` 的 kind 不是 say）。
+     ⇒ 入口按**文本**兜一道，不分来源：同一句 3 秒内只收一次。
+       这样不管上游哪条轮询重放，屏幕上都只飘一条。 */
+  let lastEnqText = ''
+  let lastEnqAt = 0
+  const ENQ_DEDUPE_MS = 3000
+  let lateDropped = 0                 // 超过 dueAt+maxAge 被丢掉的句数（排障/验收用）
+  let companionDrainTimer = null       // 队列的 flush 定时器（setTimeout 链，1 秒一拍）
+  let dmSeq = 0
+  let dmEpoch = ''
+  let dmClearAt = 0
+  try { dmSeq = Number(localStorage.getItem('pet-dm-seq-full')) || 0 } catch (e) { }
+  try { dmEpoch = String(localStorage.getItem('pet-dm-epoch-full') || '') } catch (e) { }
+  try { dmClearAt = Number(localStorage.getItem('pet-dm-clear-at-full')) || 0 } catch (e) { }
+
+  /* kind / mood → 颜色（跟局域那边同一套）。game 的 mood 来自视觉模型的情绪判断；
+   * 没有 meta 的旧弹幕继续走原来的 kind 映射。 */
+  const MOOD_COLOR = {
+    happy: '#ffd24a',
+    excited: '#ff9f43',
+    nervous: '#ffb84d',
+    scared: '#ff6b6b',
+    proud: '#ffd24a',
+    amused: '#ff8fa3',
+    frustrated: '#c4a7ff',
+    calm: '#7fe3ff',
+  }
+  function companionColor(kind, meta) {
+    if (kind === 'say') return '#FFE066'
+    if (kind === 'gameGuide') return '#ffd24a'
+    /* ⭐ 2026-11-15：重要信息播报（Boss/危险/死亡/任务完成）用暖橙，和普通吐槽分开 */
+    if (kind === 'gameInfo') return '#ffb84d'
+    if (meta && meta.mood && MOOD_COLOR[meta.mood]) return MOOD_COLOR[meta.mood]
+    if (kind === 'horrorScare') return '#ff6b6b'
+    if (kind === 'horrorTension') return '#ffb84d'
+    if (kind === 'boardHint') return '#7fd4ff'
+    return undefined   // 其它 kind 不指定，让 spawn 自己挑颜色
+  }
+  /** 情绪强度 → 字号。攻略固定 22；重要播报 24；游戏吐槽 22~32；其它保持旧观感。
+   *  🔴 2026-11-15：上限 36→32 —— 36 号字 ×1.8 DPI ≈ 65px 墨高，会溢出
+   *  24 条滚动轨道的行高（65.8px），跟相邻行叠字；32 刚好放得下。 */
+  function companionFs(kind, meta) {
+    if (kind === 'gameGuide') return 22
+    if (kind === 'gameInfo') return 24
+    const e = Number(meta && meta.energy)
+    if (!Number.isFinite(e)) return 22
+    return Math.round(22 + Math.max(0, Math.min(1, e)) * 10)
+  }
+
+  /* ⭐ 2026-11-15 游戏陪伴 V2（契约 3.4）：播放节奏 / 超龄丢弃 / badge。
+   *   · meta.playoutMs：这一条之后至少隔多久再放下一条（夹 80~3000ms）
+   *   · 游戏类没有 playoutMs ⇒ 1200ms 兜底，不再 65ms 连发
+   *   · meta.maxAgeMs：普通句超龄直接丢；meta.important 不丢
+   *   · meta.badge：文本末尾没有【badge】就拼上
+   *   ⚠️ 只影响节奏/寿命/文案，弹幕池、轨道、原生层 spawn 调用都不动。 */
+  const GAME_DM_PLAYOUT_MS = 800
+  const GAME_DM_MAX_AGE_MS = 5000
+  const GAME_DM_IMPORTANT_MAX_AGE_MS = 15000
+  const COMPANION_PLAYOUT_MIN_MS = 80
+  const COMPANION_PLAYOUT_MAX_MS = 3000
+  /* 旧版固定 25 秒：留作 meta 异常时的最后硬上限，正常走 meta.maxAgeMs。 */
+  const COMPANION_LINE_HARD_MAX_AGE_MS = 25_000
+  const COMPANION_GAME_KINDS = { game: 1, gameGuide: 1, gameInfo: 1 }
+  function companionIsGameKind(kind) {
+    return Boolean(COMPANION_GAME_KINDS[String(kind || '')])
+  }
+  function companionClampPlayoutMs(raw) {
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0) return 0
+    return Math.max(COMPANION_PLAYOUT_MIN_MS, Math.min(COMPANION_PLAYOUT_MAX_MS, Math.round(n)))
+  }
+  function companionPlayoutMs(item) {
+    const meta = item && item.meta
+    const explicit = companionClampPlayoutMs(meta && meta.playoutMs)
+    if (explicit) return explicit
+    if (item && companionIsGameKind(item.kind)) return GAME_DM_PLAYOUT_MS
+    return 0
+  }
+  function companionMaxAgeMs(item, gameDefaults) {
+    const meta = item && item.meta
+    const explicit = Number(meta && meta.maxAgeMs)
+    if (Number.isFinite(explicit) && explicit > 0) {
+      return Math.max(1, Math.min(COMPANION_LINE_HARD_MAX_AGE_MS, Math.round(explicit)))
+    }
+    if (!gameDefaults || !item || !companionIsGameKind(item.kind)) return 0
+    return meta && meta.important ? GAME_DM_IMPORTANT_MAX_AGE_MS : GAME_DM_MAX_AGE_MS
+  }
+  function companionAgeMs(item) {
+    const meta = item && item.meta
+    const dueAt = Number(meta && meta.dueAt)
+    /* 电影句按 dueAt 算年龄：未到点算 0，过期按超过 dueAt 的时长算。 */
+    if (Number.isFinite(dueAt) && dueAt > 0) return Math.max(0, Date.now() - dueAt)
+    const at = Number(item && item.at)
+    if (!Number.isFinite(at) || at <= 0) return null
+    return Math.max(0, Date.now() - at)
+  }
+  function companionExpired(item, gameDefaults, keepImportant) {
+    const meta = item && item.meta
+    const maxAge = companionMaxAgeMs(item, gameDefaults)
+    if (!maxAge) return false
+    const dueAt = Number(meta && meta.dueAt)
+    /* 还没到点的电影句不算过期，哪怕它在队列里等了 20 秒。 */
+    if (Number.isFinite(dueAt) && dueAt > 0) {
+      if (Date.now() < dueAt) return false
+      return Date.now() - dueAt > maxAge
+    }
+    if (keepImportant !== false && item && item.meta && item.meta.important) return false
+    const age = companionAgeMs(item)
+    return age !== null && age > maxAge
+  }
+  function companionBadgeText(text, meta) {
+    const raw = meta && meta.badge
+      ? String(meta.badge).replace(/^【|】$/g, '').trim()
+      : ''
+    if (!raw) return String(text || '')
+    const label = '【' + raw + '】'
+    const s = String(text || '')
+    return s.slice(-label.length) === label ? s : s + label
+  }
+
+  /* ⭐⭐ 2026-11-04 电影 dm:effect：**单独一条消息**，不跟每条弹幕一起发。
+     meta.effect = { type: 'shield|ocean|blood|climb|sand', intensity: 0..1, durationMs }。
+     控制策略：
+       · 同一种特效 + 同一强度，在 EFFECT_GAP_MS 时间窗内只发一次（防刷屏）；
+       · 类型或强度变了 ⇒ 立刻发（镜头情绪变了要马上看到）。 */
+  const EFFECT_TYPES = ['shield', 'ocean', 'blood', 'climb', 'sand']
+  const EFFECT_GAP_MS = 2500
+  let effectLastKey = ''
+  let effectLastAt = -1e9
+  function normalizeEffect(raw) {
+    if (!raw) return null
+    const e = (typeof raw === 'string') ? { type: raw } : raw
+    const type = String((e && e.type) || '').toLowerCase()
+    if (EFFECT_TYPES.indexOf(type) < 0) return null
+    let intensity = Number(e && e.intensity)
+    if (!Number.isFinite(intensity)) intensity = 0.6
+    intensity = Math.max(0, Math.min(1, intensity))
+    let durationMs = Number(e && e.durationMs)
+    if (!Number.isFinite(durationMs) || durationMs <= 0) durationMs = 2200
+    durationMs = Math.max(600, Math.min(8000, Math.round(durationMs)))
+    return { type: type, intensity: intensity, durationMs: durationMs }
+  }
+  /** 发一条 dm:effect（HOST 才真的能看到；非 HOST 只做参数校验，不报错）。
+   *  ⭐ 电影模块的 meta 用字符串 + effectIntensity（meta.effect='blood'），
+   *  也兼容直接传 {type,intensity,durationMs} 对象 —— 两种都在这里归一。 */
+  function relayEffect(raw, meta) {
+    let data = raw
+    if (typeof raw === 'string' && meta) {
+      data = { type: raw, intensity: meta.effectIntensity, durationMs: meta.effectDurationMs }
+    }
+    const eff = normalizeEffect(data)
+    if (!eff) return false
+    const t = performance.now()
+    const key = eff.type + ':' + eff.intensity.toFixed(1)
+    if (key === effectLastKey && t - effectLastAt < EFFECT_GAP_MS) return false
+    effectLastKey = key
+    effectLastAt = t
+    try {
+      if (HAS_HOST) window.chrome.webview.postMessage('dm:effect:' + JSON.stringify(eff))
+    } catch (e) { }
+    return true
+  }
+  /* 自测/调试入口：window.__dmEffect({type:'ocean', intensity:.8}) */
+  window.__dmEffect = relayEffect
+
+  /* ⭐ 2026-11-07：宿主推出现方式（主人点完按钮 2 秒内生效，不等 5 秒 /state 轮询）。
+   *   ⚠️ 不能只改变量 —— 已经在飘的字仍是旧形态，主人会以为没生效。
+   *   ⇒ 改了就把当前这批清掉重铺（跟切字幕模式同一个做法）。 */
+  window.__dmSetForm = (v) => {
+    const next = normalizeGlobalDanmakuForm(v)
+    if (next === danmakuForm) return false
+    danmakuForm = next
+    if (mode === 'full') start(true)
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage('danmaku-form:' + danmakuForm)
+      }
+    } catch (e) { }
+    return true
+  }
+  /* 自检/排障：看一眼当前生效的出现方式 */
+  window.__dmForm = () => danmakuForm
+
+  function companionDrainLoop() {
+    companionDrainTimer = null
+    if (mode !== 'full') {
+      companionQ.length = 0
+      return
+    }
+    /* ⭐ 2026-11-22：电影句按 meta.density 四档 + meta.dueAt 到点发。
+     *   旧版的「normal 固定 1000ms 一条」是最大瓶颈，已删。
+     *   日常预设弹幕没有 meta.density，仍走原来的 DM_DENSITY / 1 秒节奏。 */
+    while (companionQ.length && companionExpired(companionQ[0], false, false)) {
+      companionQ.shift()
+      lateDropped++
+    }
+    if (!companionQ.length) return
+    const head = companionQ[0]
+    const headMeta = head.meta || null
+    const headMovie = movieDensityOf(headMeta)
+    if (headMovie && Number(headMeta.dueAt) > Date.now() + 20) {
+      companionDrainTimer = setTimeout(companionDrainLoop, Math.min(120, Math.max(20, Number(headMeta.dueAt) - Date.now())))
+      return
+    }
+    const denseQ = companionQ.some((x) => x && (
+      (x.meta && (x.meta.density === 'high' || x.meta.density === 'shield'))
+      || x.kind === 'game' || x.kind === 'gameGuide' || x.kind === 'gameInfo'
+    ))
+    const burst = headMovie ? headMovie.burst : 1
+    let sent = 0
+    let lastSent = null
+    for (let i = 0; i < burst && companionQ.length; i++) {
+      while (companionQ.length && companionExpired(companionQ[0], false, false)) {
+        companionQ.shift()
+        lateDropped++
+      }
+      if (!companionQ.length) break
+      const it = companionQ[0]
+      const meta = it.meta || null
+      const movie = movieDensityOf(meta)
+      /* 没到点的电影句不提前出，等下一拍。 */
+      if (movie && Number(meta.dueAt) > Date.now() + 20) break
+      /* effect 单独走 postMessage；每条排队弹幕最多尝试一次（relayEffect 里再按变化/时间窗去重） */
+      if (meta && meta.effect && !it.__effectSent) {
+        it.__effectSent = true
+        relayEffect(meta.effect, meta)
+      }
+      if (spawn(dmViewport().vw, {
+        /* meta.badge：文本末尾没有【badge】就拼上（P0 直接拼文本，不要求原生 badge）。 */
+        text: companionBadgeText(it.text, meta),
+        kind: it.kind || '',
+        color: companionColor(it.kind, it.meta),
+        fs: companionFs(it.kind, it.meta),
+        form: meta && meta.form,
+        /* 电影/游戏陪伴弹幕：不受全局「飘过」设置影响，按 meta.form 分层渲染。 */
+        forceForm: Boolean(meta && meta.form),
+        /* 重要信息（gameInfo/gameGuide）永远停一下，不被全局「飘过」吃掉。 */
+        forceFixed: Boolean(meta && meta.important),
+        holdMs: meta && meta.holdMs,
+        /* ⭐ 把 density 传给 spawn —— 高密度时允许同轨两条错开（吞吐翻倍）。 */
+        density: meta && meta.density,
+      }) !== true) break
+      companionQ.shift()
+      lastSent = it
+      sent++
+    }
+    if (companionQ.length) {
+      /* 电影句按档位 gap 走；预设/游戏保留旧节奏。 */
+      const lastMovie = lastSent ? movieDensityOf(lastSent.meta) : null
+      const playoutMs = lastSent ? companionPlayoutMs(lastSent) : 0
+      const gapMs = lastMovie
+        ? lastMovie.gapMs
+        : (playoutMs || (denseQ ? (65 + Math.random() * 30) : 1000))
+      companionDrainTimer = setTimeout(companionDrainLoop, sent ? gapMs : 60)
+    }
+  }
+
+  function companionEnqueue(item) {
+    const it = item || {}
+    /* ⭐ 2026-11-29：同一句 3 秒内只收一次（**不分来源**）。
+       实测轮询会把同一句反复塞进来，屏幕上飘了 18 遍（见上面 ENQ_DEDUPE_MS 注释）。 */
+    const enqText = String(it.text || '').trim()
+    const enqNow = Date.now()
+    if (enqText && enqText === lastEnqText && enqNow - lastEnqAt < ENQ_DEDUPE_MS) {
+      try { window.__petLog && window.__petLog('弹幕重复丢弃：' + enqText.slice(0, 20)) } catch (_) { }
+      return
+    }
+    if (enqText) { lastEnqText = enqText; lastEnqAt = enqNow }
+    /* ⭐ 2026-11-29：`say` 同文本 8 秒内只收一次，防宿主旧队列重放刷屏。 */
+    if (String(it.kind || '') === 'say') {
+      const sayText = String(it.text || '').trim()
+      const nowMs = Date.now()
+      if (sayText && sayText === lastSayText && nowMs - lastSayAt < SAY_DEDUPE_MS) {
+        try { window.__petLog && window.__petLog('saydm 重复丢弃：' + sayText.slice(0, 20)) } catch (_) { }
+        return
+      }
+      if (sayText) { lastSayText = sayText; lastSayAt = nowMs }
+    }
+    /* 页面队列也记入队时刻（item.at 服务端不一定给；缺了就补 now，避免算不出 age 误丢）。 */
+    if (!Number.isFinite(Number(it.at)) || Number(it.at) <= 0) it.at = Date.now()
+    if (companionQ.length >= COMPANION_Q_MAX) companionQ.shift()
+    companionQ.push(it)
+    if (!companionDrainTimer) companionDrainTimer = setTimeout(companionDrainLoop, 70)
+  }
+
+  /** 她从主窗口说的话（宿主转发）—— 单独进队列，别跟观众评论抢。
+   *  这是她自己真实说出口的话，不受预设开关影响。 */
+  window.__dmSay = (text) => {
+    const t = String(text || '').trim()
+    if (!t || mode !== 'full') return false
+    /* ⭐ 2026-11-18：不写死 top。全屏「混合」也必须真的混合；
+     * 主人选飘过/突然/停一下时由 resolveDanmakuForm 统一服从。 */
+    companionEnqueue({ text: t, kind: 'say', meta: { holdMs: 2600 } })
+    return true
+  }
+
+  /** ⭐ 2026-11-12：启动弹幕导演的全屏出口。
+   *  只执行宿主给的 LaunchPlan，不自己编内容/不自己定节奏。
+   *  普通观众评论/她说的话仍走各自队列，不抢。 */
+  window.__dmLaunch = (plan) => {
+    if (!plan || !Array.isArray(plan.items) || !plan.items.length) return false
+    if (String(plan.mode || '') !== 'full') return false
+    if (Date.now() - (Number(plan.at) || 0) > 60_000) return false
+    if (mode !== 'full' || !window.LaunchBurst) return false
+    const sink = {
+      spawn(item) {
+        if (mode !== 'full') return false
+        const ok = spawn(undefined, {
+          text: item.text,
+          color: item.color,
+          fs: item.fs,
+          form: item.form,
+          holdMs: item.holdMs,
+          lane: item.lane,
+          slot: item.slot,
+          density: item.density,
+          kind: 'movie',
+        })
+        return ok === true
+      },
+      clear() {
+        launchBurstActive = false
+        try { stop() } catch (e) { }
+      },
+      onDone() {
+        launchBurstActive = false
+        try {
+          if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage('danmaku-state:launch-done:' + String(plan.burstId || ''))
+          }
+        } catch (e) { }
+      },
+    }
+    const ok = window.LaunchBurst.run(plan, sink)
+    if (ok) launchBurstActive = true
+    try { if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage('danmaku-state:launch-start:' + String(plan.burstId || '')) } catch (e) { }
+    return ok
+  }
+
+  /** 排障：读当前全屏状态（模式 / 预设 / 两个队列长度）。 */
+  window.__dmState = () => ({
+    mode: mode,
+    presetOff: presetOff,
+    presetKnown: presetKnown,
+    form: danmakuForm,
+    density: danmakuDensity,
+    screen: window.__dmScreenInfo(),
+    lanes: LANES,
+    seq: seq,
+    starts: startCount,
+    companionQ: companionQ.length,
+    viewerQ: viewerQ.length,
+    lateDropped: lateDropped,
+    launch: window.LaunchBurst ? window.LaunchBurst.state() : null,
+  })
+
+  /** 排障：游戏/陪伴弹幕队列 —— 队列长度、下一条 age、下一条的 playoutMs。 */
+  window.__dmGameQueue = () => {
+    const it = companionQ[0] || null
+    const age = companionAgeMs(it)
+    return {
+      length: companionQ.length,
+      queueLength: companionQ.length,
+      nextAgeMs: age,
+      nextAge: age,
+      playoutMs: it ? companionPlayoutMs(it) : 0,
+      nextKind: it ? String(it.kind || '') : '',
+      nextAt: it && Number(it.at) > 0 ? Number(it.at) : null,
+      timer: Boolean(companionDrainTimer),
+    }
+  }
+
+  function clearCompanionKind(kind) {
+    const k = String(kind || '')
+    for (let i = companionQ.length - 1; i >= 0; i--) {
+      const it = companionQ[i]
+      const ik = String((it && it.kind) || (it && it.meta && it.meta.source === 'movie-performance' ? 'movie' : ''))
+      if (!k || ik === k) companionQ.splice(i, 1)
+    }
+    /* 已上屏的同一类文字：DOM 模式下按 __kind 隐藏；原生层也必须按来源清，
+       否则旧的电影字会自然飞完、混进新片。 */
+    for (const el of pool) {
+      if (!el || (k && String(el.__kind || '') !== k)) continue
+      el.style.display = 'none'
+      el.style.animation = 'none'
+      el.__until = 0
+      el.__gone = 0
+      el.__kind = ''
+    }
+    if (HAS_HOST && k) {
+      try { window.chrome.webview.postMessage('dm:clear:' + k) } catch (e) { }
+    }
+  }
+
+  async function pollCompanionDm() {
+    /* ⭐（B25）陪伴弹幕归主宠窗口 —— 搭档的满屏弹幕不再重复放同一条。 */
+    const petInst = new URLSearchParams(location.search).get('instance') || 'main'
+    if (petInst === 'partner') return
+    try {
+      const cbase = (window.__petApi || '') || '/api/dsh/deskpet'
+      const r = await fetch(cbase + '/pet/companion/dm?since=' + dmSeq, { cache: 'no-store' })
+      if (!r.ok) return
+      const j = await r.json()
+      if (!j || !j.ok) return
+      /* 插件重启 ⇒ 服务端 seq 重新从 1 开始，本地 localStorage 还是旧游标。
+         epoch 变了就清零；没有 epoch 的旧服务端则用 next 变小兜底。 */
+      if (j.epoch && j.epoch !== dmEpoch) {
+        dmEpoch = String(j.epoch)
+        dmSeq = 0
+        try { localStorage.setItem('pet-dm-epoch-full', dmEpoch) } catch (e) { }
+      }
+      /* ⭐ 2026-11-06：离开视频时服务端清 movie 队列；本地已入队的那几条也要清。 */
+      const clearAt = Number(j.clear && j.clear.at)
+      if (clearAt > dmClearAt) {
+        dmClearAt = clearAt
+        const clearKind = String(j.clear && j.clear.kind || '')
+        if (clearKind) {
+          /* 只清指定来源（换片清 movie）：游戏/聊天弹幕和观众评论都不动。 */
+          clearCompanionKind(clearKind)
+          if (companionDrainTimer) { clearTimeout(companionDrainTimer); companionDrainTimer = null }
+        } else {
+          companionQ.length = 0
+          viewerQ.length = 0
+          if (companionDrainTimer) { clearTimeout(companionDrainTimer); companionDrainTimer = null }
+          /* 🔴 2026-11-10 主人：「退出视频了，还是在输出之前视频的弹幕内容」
+           *   原来只清 companionQ + 发 dm:clear。已经进了 viewerQ 的、以及页面自己
+           *   CSS 池里正在飞的旧字还在 ⇒ 退出视频后还能看到上一部片的话。
+           *   ⇒ 停一次再开：stop() 会清两个队列 + 池子 + 原生层，start() 重新起泵。 */
+          try { stop(); if (mode === 'full') start() } catch (e) { }
+        }
+        try { localStorage.setItem('pet-dm-clear-at-full', String(clearAt)) } catch (e) { }
+      }
+      if (typeof j.next === 'number' && j.next < dmSeq) dmSeq = 0
+      for (const line of (j.lines || [])) {
+        if (!line || !line.text) continue
+        /* ⭐ 2026-11-15 契约 3.4：旧游戏台词不再固定 25 秒丢 —— 改按
+         *   line.meta.maxAgeMs（缺省：游戏普通 5000ms、important 15000ms）。
+         *   25 秒只作为 meta 异常时的最后硬上限。没有 at 的旧服务端条目不算年龄、不误丢。 */
+        if (companionExpired(line, true, false)) continue
+        // 关着时不进队（上面 drainLoop 的清空只兜"飘到一半被关"的情况）
+        if (mode === 'full') companionEnqueue({
+          text: String(line.text),
+          kind: line.kind,
+          meta: line.meta || null,
+          at: Number(line.at) || Date.now(),
+        })
+      }
+      if (typeof j.next === 'number') {
+        dmSeq = j.next
+        try { localStorage.setItem('pet-dm-seq-full', String(dmSeq)) } catch (e) { }
+      }
+    } catch (e) { /* 宿主没起：静默，跟 loadServerLines 一个待遇 */ }
+  }
+  setInterval(pollCompanionDm, 250)
+
+  /* ⭐ 重要信息播报：只收宿主 ack 后的弹幕，保证语音先播完。
+     这个位点跟 companionDm 分开，避免两条流互相顶掉。 */
+  let speechDmSeq = 0
+  try { speechDmSeq = Number(localStorage.getItem('pet-speech-dm-seq-full')) || 0 } catch (e) { }
+  async function pollSpeechDm() {
+    try {
+      const cbase = (window.__petApi || '') || '/api/dsh/deskpet'
+      /* ⭐（B10）两只桌宠各一个 dm 队列 —— 按实例取，别把捧哏的词漏掉、别重复放。 */
+      const petInst = new URLSearchParams(location.search).get('instance') || 'main'
+      const r = await fetch(cbase + '/pet/speech/dm?since=' + speechDmSeq + '&instance=' + encodeURIComponent(petInst), { cache: 'no-store' })
+      if (!r.ok) return
+      const j = await r.json()
+      if (!j || !j.ok) return
+      if (typeof j.next === 'number' && j.next < speechDmSeq) speechDmSeq = 0
+      for (const line of (j.lines || [])) {
+        if (!line || !line.text) continue
+        if (mode === 'full') companionEnqueue({
+          text: String(line.text),
+          kind: line.kind,
+          meta: line.meta || null,
+          at: Number(line.at) || Date.now(),
+        })
+      }
+      if (typeof j.next === 'number') {
+        speechDmSeq = j.next
+        try { localStorage.setItem('pet-speech-dm-seq-full', String(speechDmSeq)) } catch (e) { }
+      }
+    } catch (e) { /* 宿主没起：静默 */ }
+  }
+  setInterval(pollSpeechDm, 700)
+
+  loadServerLines().then(() => { if (mode === 'full') start() })
+  setInterval(() => { loadServerLines().catch(() => { }) }, 5000)
+
+  // 自检用：宿主可以通过 trace 看到这个页真的起来了
+  try {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage('danmaku-ready:' + window.innerWidth + 'x' + window.innerHeight)
+    }
+  } catch (e) { }
+})()
+</script>
+</body>
+</html>

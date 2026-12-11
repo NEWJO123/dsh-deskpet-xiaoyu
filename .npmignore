@@ -1,0 +1,59 @@
+# ============================================================================
+# .npmignore —— **发布包**的排除表（跟 .gitignore 是两件事，别混）
+# ============================================================================
+# 🔴 2026-10-30 为什么要单独加这个文件（审计 + 实测一起逼出来的）：
+#
+#   `package.json` 的 `files` 里写了整个 `"tools"` 目录，而 **`files` 是白名单，
+#   一旦列了目录，`.gitignore` 就不再对这个目录生效** —— 实测 `npm pack --dry-run`
+#   的清单里确实出现了：
+#     · `tools/_decode_probe.mjs` / `_frame_dump.mjs` / `_stream_probe.mjs`
+#       （本机一次性排障脚本，里面写死了开发机的绝对路径）
+#     · `tools/pet-host/trace.txt.1`（8.4 MB 运行时日志，含本机路径）
+#     · `tools/pet-host/pet-udf-*/EBWebView/**`（WebView2 用户目录：Cookie、
+#       历史、Local Storage —— **这是隐私，绝不能发出去**）
+#
+#   ⇒ 用 `.npmignore` 把"开发机上才有、发布包不该有"的东西排掉。
+#   规则用**根相对路径**写（跟 .gitignore 同一个坑：子目录里的规则是相对子目录的）。
+# ============================================================================
+
+# 本机一次性排障脚本（`_` 开头的那批）—— 只在开发机上用
+_*.mjs
+_*.py
+_*.ps1
+_scratch/
+tools/_*.mjs
+tools/_*.py
+tools/_*.ps1
+tools/_*.bin
+
+# 宿主运行时产物 / 日志 / WebView2 用户目录（含 Cookie、历史，属隐私）
+tools/pet-host/trace.txt
+tools/pet-host/trace.txt.*
+tools/pet-host/*.log
+tools/pet-host/pet-udf/
+tools/pet-host/*-udf/
+tools/pet-host/*-udf-*/
+tools/pet-host/EBWebView/
+
+# 运行时数据 / 临时文件
+*.log
+*.json.tmp
+_deskpet-home/
+
+# Python / Node 环境
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+
+# 编辑器 / 系统垃圾
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+.git-commit-msg-*.txt
+
+# 备份文件不发布（files 白名单已同时改为显式列表保险）
+*.bak*

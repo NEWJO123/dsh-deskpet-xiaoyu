@@ -1,0 +1,40 @@
+{
+ "canvas": 320,
+ "layers": [
+  "back hair",
+  "tail",
+  "legwear",
+  "footwear",
+  "neck",
+  "topwear",
+  "handwear",
+  "headwear",
+  "face",
+  "eyebrow",
+  "eyewhite",
+  "irides",
+  "eyelash",
+  "mouth",
+  "front hair"
+ ],
+ "layer_variants": {
+  "irides": {
+   "entp": "irides-dark.png"
+  }
+ },
+ "overlays": {
+  "entp": "darkmist.png"
+ },
+ "props": [
+  "phone",
+  "zzz",
+  "hardhat",
+  "wrench",
+  "ricebowl"
+ ],
+ "sfx": [
+  "sfx-pop",
+  "sfx-gulp"
+ ],
+ "built_from": "主人 PSD 拆层（小小鱼，2026-10-24 用豆包生成并拆层）；道具/变体/音效由 pet-build.py 现画/现合成"
+}

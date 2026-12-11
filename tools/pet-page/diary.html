@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>她的日记</title>
+<!--
+  tools/pet-page/diary.html —— 她的日记本（2026-11-09 P4 重设计）
+  ============================================================
+  主人要的是一本"真的日记"，不是文字流水账：
+    · 头部：日期 · 星期 · 天气（没有天气就显示心情）+ 心情 emoji/词
+    · 时间线：只显示有意义的时刻 [{at, kind, text, mood}]，按时间升序，左时间右文字
+    · 今天记住的：记忆接口最多 6 条，每条可点开看 evidence（没有就灰显）
+    · 想对你说：一句第一人称的话（后端没有就用当天最后一条有意义的话）
+    · 空状态：「今天还没发生什么，我在这儿等你」
+  数据（全部是现有接口，不引入外部依赖/CDN）：
+    GET {api}/pet/thoughts?day=YYYY-MM-DD   —— 心事时间线（pet-thoughts/ 这条线，主）
+    GET {api}/pet/diary?day=YYYY-MM-DD      —— 日记（补 starred / 有意义时刻）
+    GET {api}/pet/memory/review?day=...     —— 记忆核对（有就用）
+    GET {api}/pet/memory/state              —— 现有记忆接口（兜底）
+    GET {api}/state                         —— 她的当前心情 / 天气（如果有）
+-->
+<style>
+  :root {
+    --paper: #f8f2e4;
+    --paper-deep: #efe5d1;
+    --rule: rgba(122, 106, 74, .20);
+    --ink: #40362a;
+    --ink-soft: #93846d;
+    --accent: #b16c4c;
+    --star: #d28b3f;
+    --mood: #c58b48;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: transparent;
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── 纸页本体：铺满整个窗口，不要阴影 ── */
+  /* 🔴🔴 2026-11-10 主人：「日记周围为什么要有阴影」——
+     上一版我加了 5 层暖色柔影 + 26~30px 留白，理解错了：主人不要"更好看的阴影"，
+     要的是**没有阴影**。
+     ⇒ 现在：inset 归零（纸页铺满窗口，多出 60×56 可读面积）、box-shadow: none，
+        边界只用 1px 发丝边 + 书脊渐变 + 内高光区分 —— 像一张真实的纸。 */
+  #book {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    background:
+      linear-gradient(90deg, rgba(120,95,55,.10) 0, transparent 10px),
+      linear-gradient(180deg, #fbf6ea 0%, var(--paper) 55%, #f4ecdc 100%);
+    border: 1px solid rgba(110, 88, 58, .13);
+    border-radius: 6px 12px 12px 6px;
+    box-shadow: none;
+    overflow: hidden;
+    animation: bookIn .18s ease-out both;
+  }
+  @keyframes bookIn {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  /* 书脊：三段渐变（暗 → 中 → 几乎透明），像圆脊被侧光照到的那一条 */
+  #book::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 13px;
+    background: linear-gradient(90deg,
+      rgba(100, 78, 48, .20) 0,
+      rgba(100, 78, 48, .07) 6px,
+      rgba(100, 78, 48, .015) 13px);
+    pointer-events: none;
+  }
+  #book::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: repeating-linear-gradient(0deg,
+      rgba(120,95,55,.035) 0 1px, transparent 1px 4px);
+  }
+
+  /* ── 页眉 ── */
+  #head {
+    flex: none; position: relative; z-index: 2;
+    display: grid; grid-template-columns: 30px 1fr 30px 28px;
+    align-items: center; gap: 8px;
+    padding: 17px 18px 12px 26px;
+    border-bottom: 1px solid var(--rule);
+  }
+  #title { font-size: 18px; font-weight: 600; letter-spacing: 2.5px; }
+  #sub {
+    margin-top: 4px; font-size: 12.5px; letter-spacing: .3px;
+    color: var(--ink-soft); line-height: 1.5;
+  }
+  #sub .date-strong { color: var(--accent); }
+  .navbtn {
+    width: 30px; height: 30px; padding: 0;
+    font-family: inherit; font-size: 20px; line-height: 1;
+    color: var(--ink-soft); background: rgba(255,255,255,.36);
+    border: 1px solid rgba(122,106,74,.24); border-radius: 50%;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, opacity .12s;
+  }
+  .navbtn:hover:not(:disabled) { background: #fffdf8; color: var(--ink); }
+  .navbtn:disabled { opacity: .28; cursor: default; }
+  #close {
+    width: 26px; height: 26px; padding: 0; line-height: 1;
+    font-size: 14px; color: var(--ink-soft); background: transparent;
+    border: 1px solid transparent; border-radius: 50%;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  #close:hover { color: #a2402f; border-color: rgba(162,64,47,.35); background: rgba(162,64,47,.07); }
+
+  /* ── 正文 ── */
+  #sheet {
+    flex: 1; overflow-y: auto;
+    padding: 10px 26px 14px 28px;
+    /* 🔴🔴 2026-11-10 真机截图抓到的丑东西：右侧一条**系统灰白粗滚动条**，
+       跟纸页风格完全不搭（像 Word 文档，不像日记本）。
+       真因：`scrollbar-width: thin` 是**标准属性**，Chromium 里它一出现，
+       `::-webkit-scrollbar` 那套自定义样式就**整组失效** ——
+       于是画出来的是浏览器默认滚动条。
+       ⇒ 只用 webkit 那套（窄、暖色、圆角），标准属性删掉。 */
+  }
+  #sheet::-webkit-scrollbar { width: 6px; }
+  #sheet::-webkit-scrollbar-track { background: transparent; }
+  #sheet::-webkit-scrollbar-thumb {
+    background: rgba(122, 106, 74, .22); border-radius: 3px;
+  }
+  #sheet::-webkit-scrollbar-thumb:hover { background: rgba(122, 106, 74, .38); }
+
+  /* ⭐ 2026-11-10：日记正文「今天」 —— 本子最重要的部分，放在最上面。
+     以前只有流水账时间线，没有开头也没有总结，读起来不像人写的。 */
+  #summary {
+    flex: none;
+    margin: 16px 20px 2px 26px; padding-bottom: 12px;
+    border-bottom: 1px dashed rgba(122,106,74,.16);
+  }
+  #summaryToday {
+    font-size: 15.5px; line-height: 2.05; color: var(--ink);
+    text-indent: 2em; word-break: break-word;
+  }
+  #summaryDid { margin-top: 10px; }
+  #summaryDid .did-title {
+    font-size: 11.5px; letter-spacing: 2px; color: var(--accent); margin-bottom: 3px;
+  }
+  #summaryDid ul { margin: 0; padding-left: 18px; }
+  #summaryDid li { font-size: 13px; line-height: 1.9; color: #6d5f4c; }
+  #summaryLoading { font-size: 13px; color: var(--ink-soft); letter-spacing: .5px; }
+
+  /* 心情条 */
+  #moodLine {
+    display: flex; align-items: center; gap: 8px;
+    margin: 2px 0 9px;
+    font-size: 13px; color: var(--accent); letter-spacing: .4px;
+  }
+  #moodEmoji { font-size: 18px; line-height: 1; }
+  #moodWord { font-size: 13px; }
+
+  /* 时间线 */
+  #timeline {
+    background-image: repeating-linear-gradient(180deg,
+      transparent 0 31px, rgba(122,106,74,.11) 31px 32px);
+    background-position: 0 5px;
+  }
+  .tl-row {
+    display: grid; grid-template-columns: 52px 1fr;
+    gap: 10px; align-items: flex-start;
+    padding: 9px 0 12px 0;
+    min-height: 43px;
+    border-bottom: 1px dashed rgba(122,106,74,.10);
+  }
+  .tl-row:last-child { border-bottom: 0; }
+  .tl-time {
+    padding-top: 5px;
+    font-size: 11.5px; color: var(--ink-soft);
+    font-variant-numeric: tabular-nums; letter-spacing: .4px;
+  }
+  .tl-what { padding-top: 1px; font-size: 15px; line-height: 2.0; word-break: break-word; }
+  .tl-kind {
+    display: inline-block; margin: 0 8px 2px 0; padding: 0 5px;
+    font-size: 10px; line-height: 16px; vertical-align: middle;
+    color: var(--accent); border: 1px solid rgba(177,108,76,.28);
+    border-radius: 4px; opacity: .85;
+  }
+  .mood-dot {
+    display: inline-block; width: 7px; height: 7px; margin: 0 7px 2px 0;
+    border-radius: 50%; vertical-align: middle;
+    background: var(--mood, var(--accent)); opacity: .75;
+  }
+  .tl-star { color: var(--star); margin-left: 4px; font-size: 12px; }
+
+  /* 区块 */
+  .day-section { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--rule); }
+  .day-section h3 {
+    margin: 0 0 8px; font-size: 12px; font-weight: 600;
+    color: var(--accent); letter-spacing: 2px;
+  }
+  /* 🔴 2026-11-15 移除「她记得的/想对你说」的样式（区块已按主人
+     「日记分日期」的标准下线）。 */
+
+  /* 空状态 */
+  #empty {
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+    gap: 8px; color: var(--ink-soft); text-align: center; padding: 42px 24px 34px;
+  }
+  #empty .big { font-size: 17px; color: var(--ink); }
+  #empty .small { font-size: 13px; line-height: 1.8; }
+
+  /* 页脚 */
+  #foot {
+    flex: none; position: relative; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 26px 13px 28px;
+    border-top: 1px solid var(--rule);
+    font-size: 11.5px; color: var(--ink-soft); letter-spacing: .8px;
+  }
+  #todayBtn {
+    font-family: inherit; font-size: 11.5px; color: var(--accent);
+    background: transparent; border: 0; padding: 2px 0; cursor: pointer;
+  }
+  #todayBtn:hover { text-decoration: underline; }
+  #todayBtn.hide { visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="book">
+  <div id="head">
+    <button class="navbtn" id="prevDay" title="前一天">‹</button>
+    <div>
+      <div id="title">小鱼日记</div>
+      <div id="sub"></div>
+    </div>
+    <button class="navbtn" id="nextDay" title="后一天">›</button>
+    <button id="close" title="合上本子（Esc）">✕</button>
+  </div>
+  <!-- ⭐ 2026-11-10：日记正文。以前翻开本子直接是"几点说了什么"的流水账，
+       现在先是一段她今天写的日记，再是今天做的事，最后才是瞬间时间线。 -->
+  <section id="summary" style="display:none">
+    <div id="summaryToday"></div>
+    <div id="summaryDid"></div>
+  </section>
+  <div id="sheet">
+    <div id="moodLine"><span id="moodEmoji">😊</span><span id="moodWord">今天心情：平静</span></div>
+    <div id="timeline"></div>
+    <div id="empty">
+      <div class="big" id="emptyBig">今天还没发生什么，我在这儿等你</div>
+      <div class="small" id="emptySmall">等你回来，我就把今天记下来。</div>
+    </div>
+    <!-- 🔴 2026-11-15 主人定标准：日记按日期说话 —— 「她记得的/想对你说」是
+         不分日期的全量记忆，倒进今天的页面就是把之前的事放今天讲。
+         ⇒ 两个区块整体移除；记忆仍然在库里服务聊天，只是不进日记页。 -->
+  </div>
+  <div id="foot">
+    <span id="folio"></span>
+    <button id="todayBtn">回到今天</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var state = {
+    day: '',
+    days: [],
+    thoughts: [],
+    diary: [],
+    timeline: [],
+    memory: [],
+    toYou: '',   /* （2026-11-15 区块移除，字段留空兼容旧引用） */
+    mood: ['😊', '平静'],
+    weather: '',
+    summary: null,
+    summaryAuto: false,
+    summaryDraft: false,
+  };
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  var MOOD_LABEL = {
+    neutral: ['😐', '平静'], warm: ['😊', '暖洋洋的'], excited: ['🤩', '兴奋'],
+    calm: ['😌', '安静'], scared: ['😨', '害怕'], sad: ['😢', '难过'],
+    nervous: ['😰', '紧张'], sweet: ['🥰', '甜甜的'], moody: ['😑', '闷闷的'],
+    playful: ['😜', '皮'], tired: ['😪', '累'], worried: ['😟', '担心'],
+    proud: ['😤', '得意'], hungry: ['🤤', '饿'], sleepy: ['😴', '困'],
+    relieved: ['😌', '松口气'],
+  };
+  var KIND_LABEL = {
+    thought: '心事', moment: '时刻', manual: '记下', diary: '日记',
+    event: '事件', activity: '日常',
+  };
+  /* （2026-11-15 移除 TYPE_LABEL：那是「她记得的」区块的标签表，区块已按
+     主人「分日期」的标准移除。） */
+
+  /* ── 找后端 ──
+     本页由宿主的静态服务发出（127.0.0.1:8611），JSON 接口在 DSH 宿主上。
+     两者不同 origin ⇒ 浏览器按同源策略掐掉 fetch ⇒ 走**同源反向代理**
+     /api/dsh/*（PetHost 的 TcpListener 转发给 DSH）。 */
+  var DEFAULT_API = 'http://127.0.0.1:50898/api/deskpet';
+  var SAME_ORIGIN_PROXY = '/api/dsh/deskpet';
+
+  function el(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function localDayKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function parseDay(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  function timeMs(v) {
+    if (typeof v === 'number' && isFinite(v)) return v;
+    var n = Date.parse(String(v || ''));
+    return isNaN(n) ? 0 : n;
+  }
+  function fmtTime(v) {
+    var d = new Date(timeMs(v));
+    if (isNaN(d.getTime())) return '';
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function dayLabel(day) {
+    var d = parseDay(day);
+    if (!d) return day || '';
+    var now = new Date();
+    var today = localDayKey(now);
+    var yest = localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    var md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    var wd = '周' + WEEK[d.getDay()];
+    if (day === today) return '今天 · ' + md + ' ' + wd;
+    if (day === yest) return '昨天 · ' + md + ' ' + wd;
+    if (d.getFullYear() !== now.getFullYear()) return d.getFullYear() + '年' + md + ' ' + wd;
+    return md + ' ' + wd;
+  }
+
+  function apiFromQuery() {
+    try {
+      var u = new URL(location.href);
+      return u.searchParams.get('api') || '';
+    } catch (e) { return ''; }
+  }
+  function isWebViewHost() {
+    try { return !!(window.chrome && window.chrome.webview); } catch (e) { return false; }
+  }
+  function apiBase() {
+    if (isWebViewHost()) return SAME_ORIGIN_PROXY;
+    var q = apiFromQuery();
+    if (q) return q.replace(/\/+$/, '');
+    try {
+      if (window.__petApi) return String(window.__petApi).replace(/\/+$/, '');
+    } catch (e) { }
+    return DEFAULT_API;
+  }
+  function getJson(path) {
+    return fetch(apiBase() + path, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function postJson(path, body) {
+    return fetch(apiBase() + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function mergeDays(a, b) {
+    var seen = {};
+    var out = [];
+    (a || []).concat(b || []).forEach(function (d) {
+      var s = String(d || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || seen[s]) return;
+      seen[s] = 1;
+      out.push(s);
+    });
+    out.sort(function (x, y) { return x < y ? 1 : (x > y ? -1 : 0); });  // 新的在前
+    return out;
+  }
+
+  /* 时间线只收"有意义的时刻"：
+     · 心事（/pet/thoughts）全部有意义
+     · 日记只收 **event / manual / diary** —— 2026-11-10 起 `activity`（她说过的话）
+       一律不进时间线：那是语音日志，不是日记。历史数据里 star 的 activity 也不收。 */
+  function buildTimeline(thoughts, diary) {
+    var out = [];
+    var seenText = {};
+    function add(it, source) {
+      if (!it || !String(it.text || '').trim()) return;
+      var text = String(it.text).trim();
+      /* ⭐ 2026-11-09：日记不是日志。
+       *   系统报错/任务确认/占位符/调试句一律不进她的日记 ——
+       *   主人翻开本子应该看到"今天发生了什么"，不是"程序出了什么错"。
+       *   （真机截图里出现过「需要您确认：…显示为"?????"」和重复句，太伤人了。） */
+      if (/(需要您确认|任务内容没传|显示为[\s"'“”]*\?{2,}|报错|报错|失败|超时|异常|undefined|null|Error|在一步步做事|接口|token|API|日志)/i.test(text)) return;
+      if (/^[?？.\s…]+$/.test(text)) return;
+      /* ⭐ 2026-11-10：`activity` = 她说过的话，不是日记内容（历史数据也不收）。 */
+      if (source === 'diary' && String(it.kind || 'activity') === 'activity') return;
+      /* ⭐ 2026-11-09：心事是她的第一人称日记。历史数据里有「她盯着屏幕…」这种
+       *   旁观者口吻，读起来像别人写的；统一换成「我」。 */
+      if (source === 'thoughts') text = text.replace(/她/g, '我');
+      if (seenText[text]) return;
+      seenText[text] = 1;
+      out.push({
+        at: timeMs(it.at),
+        kind: String(it.kind || (source === 'thoughts' ? 'thought' : 'moment')),
+        text: text,
+        mood: String(it.mood || ''),
+        star: it.star === true,
+      });
+    }
+    (thoughts || []).forEach(function (it) { add(it, 'thoughts'); });
+    (diary || []).forEach(function (it) { add(it, 'diary'); });
+    out.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });   // 时间升序
+    return out;
+  }
+
+  function deriveMood(st, timeline) {
+    var label = '';
+    try {
+      var m = st && (st.mood || (st.heart && st.heart.mood));
+      if (m && m.label) label = String(m.label);
+    } catch (e) { }
+    if (!label || label === 'neutral') {
+      var counts = {};
+      (timeline || []).forEach(function (it) {
+        if (it.mood) counts[it.mood] = (counts[it.mood] || 0) + 1;
+      });
+      var best = '', n = 0;
+      Object.keys(counts).forEach(function (k) {
+        if (counts[k] > n) { n = counts[k]; best = k; }
+      });
+      if (best) label = best;
+    }
+    return MOOD_LABEL[label] || ['🙂', label || '平静'];
+  }
+
+  function weatherOf(st) {
+    try {
+      var w = st && st.weather;
+      if (!w) return '';
+      if (typeof w === 'string') return w;
+      if (typeof w === 'object') return String(w.text || w.desc || w.weather || '') || '';
+    } catch (e) { }
+    return '';
+  }
+
+  function renderHeader() {
+    var moodText = state.mood[0] + ' ' + state.mood[1];
+    var mid = state.weather ? state.weather : moodText;
+    el('sub').innerHTML = '';
+    var strong = document.createElement('span');
+    strong.className = 'date-strong';
+    strong.textContent = dayLabel(state.day);
+    el('sub').appendChild(strong);
+    el('sub').appendChild(document.createTextNode(' · ' + mid));
+    el('moodEmoji').textContent = state.mood[0];
+    el('moodWord').textContent = '今天心情：' + state.mood[1];
+  }
+
+  function renderTimeline() {
+    var box = el('timeline');
+    box.innerHTML = '';
+    state.timeline.forEach(function (it) {
+      var row = document.createElement('div');
+      row.className = 'tl-row';
+
+      var when = document.createElement('div');
+      when.className = 'tl-time';
+      when.textContent = fmtTime(it.at);
+
+      var what = document.createElement('div');
+      what.className = 'tl-what';
+      var kind = document.createElement('span');
+      kind.className = 'tl-kind';
+      kind.textContent = KIND_LABEL[it.kind] || '时刻';
+      what.appendChild(kind);
+      var meta = MOOD_LABEL[it.mood];
+      if (meta) {
+        var dot = document.createElement('span');
+        dot.className = 'mood-dot';
+        dot.title = meta[1];
+        dot.style.setProperty('--mood', '#c58b48');
+        what.appendChild(dot);
+      }
+      what.appendChild(document.createTextNode(it.text));
+      if (it.star) {
+        var star = document.createElement('span');
+        star.className = 'tl-star';
+        star.textContent = '★';
+        what.appendChild(star);
+      }
+
+      row.appendChild(when);
+      row.appendChild(what);
+      box.appendChild(row);
+    });
+    var has = state.timeline.length > 0;
+    el('empty').style.display = has ? 'none' : 'flex';
+    box.style.display = has ? 'block' : 'none';
+    if (!has) {
+      el('emptyBig').textContent = '今天还没发生什么，我在这儿等你';
+      el('emptySmall').textContent = '等你回来，我就把今天记下来。';
+    }
+  }
+
+  /* 🔴 2026-11-15 主人定标准：日记页只放**当天**的东西。
+     「她记得的/想对你说」（renderMemory/renderToYou/memoryForDay/loadMemory）
+     是不分日期的全量记忆区块 —— 整体移除，记忆留在库里服务聊天。 */
+
+  /* ⭐ 2026-11-10：日记正文（总结）。没有就显示"她正在想今天…"，
+     等后端生成完再填上 —— 不让页面为了等模型而白屏 3~10 秒。 */
+  function renderSummary() {
+    var box = el('summary');
+    if (!box) return;
+    var s = state.summary;
+    if (!s || !s.today) {
+      /* 非今天的旧日子不自动生成（避免翻历史时一天一次模型调用）。 */
+      if (!state.summaryAuto) { box.style.display = 'none'; return; }
+      box.style.display = '';
+      el('summaryToday').innerHTML = '';
+      var ph = document.createElement('div');
+      ph.id = 'summaryLoading';
+      ph.textContent = '她正在想今天该怎么写…';
+      el('summaryToday').appendChild(ph);
+      el('summaryDid').innerHTML = '';
+      return;
+    }
+    box.style.display = '';
+    el('summaryToday').textContent = s.today;
+    /* ⭐ 2026-11-15 时效性：21:00 前的当天日记是「暂记」——素材还会长，写完还会重写。
+       按本机时间直接判断（初始数据里没有 draft 标记也能显示）。 */
+    if (state.summaryAuto && new Date().getHours() < 21) {
+      var dnote = document.createElement('div');
+      dnote.style.cssText = 'margin-top:6px;font-size:12px;color:var(--ink-soft);letter-spacing:.5px;';
+      dnote.textContent = '（今日暂记 · 之后还会随着发生的事更新）';
+      el('summaryToday').appendChild(dnote);
+    }
+    el('summaryDid').innerHTML = '';
+    var did = Array.isArray(s.did) ? s.did.filter(Boolean) : [];
+    if (did.length) {
+      var title = document.createElement('div');
+      title.className = 'did-title';
+      title.textContent = '今天做的事';
+      var ul = document.createElement('ul');
+      did.forEach(function (t) {
+        var li = document.createElement('li');
+        li.textContent = t;
+        ul.appendChild(li);
+      });
+      el('summaryDid').appendChild(title);
+      el('summaryDid').appendChild(ul);
+    }
+  }
+
+  var summaryReqAt = 0;
+  function requestSummary(day) {
+    var now = Date.now();
+    if (summaryReqAt && now - summaryReqAt < 1500) return;
+    summaryReqAt = now;
+    postJson('/pet/diary/summary', { day: day }).then(function (j) {
+      if (!j || !j.ok || !j.summary) return;
+      /* 切到别的日子时别把旧结果画上来 */
+      if (String(j.summary.day || '') && String(j.summary.day) !== String(state.day)) return;
+      state.summary = j.summary;
+      state.summaryDraft = Boolean(j.draft);
+      renderSummary();
+    }).catch(function () {
+      var ph = el('summaryLoading');
+      if (ph) ph.textContent = '今天还没什么好写的，我在这儿等你。';
+    });
+  }
+
+  function render() {
+    renderSummary();
+    renderHeader();
+    renderTimeline();
+
+    var has = state.timeline.length > 0;
+    if (has) el('sub').appendChild(document.createTextNode(' · ' + state.timeline.length + ' 个瞬间'));
+
+    var i = state.days.indexOf(state.day);
+    el('prevDay').disabled = !(i >= 0 && i < state.days.length - 1);
+    el('nextDay').disabled = !(i > 0);
+    /* 🔴 2026-11-18：不能拿「列表第 0 天」当今天。
+     * 今天还没写日记时，days 里根本没有今天；翻到昨天后 i=0，
+     * 原逻辑会把「回到今天」按钮藏掉，主人就回不来了。
+     * 今天按钮必须始终认 localDayKey()，跟列表排序无关。 */
+    el('todayBtn').classList.toggle('hide', state.day === localDayKey());
+    var total = state.days.length || 1;
+    el('folio').textContent = has
+      ? '第 ' + (i >= 0 ? total - i : 1) + ' / ' + total + ' 天'
+      : '只写给她自己看的心事';
+  }
+
+  function fail(msg) {
+    el('empty').style.display = 'flex';
+    el('timeline').style.display = 'none';
+    el('emptyBig').textContent = msg || '今天还没发生什么，我在这儿等你';
+    el('emptySmall').textContent = '鱼找不到自己的日记本了…';
+    el('sub').textContent = '';
+    el('folio').textContent = '';
+    el('prevDay').disabled = true;
+    el('nextDay').disabled = true;
+    el('todayBtn').classList.add('hide');
+    el('moodEmoji').textContent = '🥺';
+    el('moodWord').textContent = '今天心情：有点失落';
+  }
+
+  function load(day) {
+    state.day = day || state.day || localDayKey();
+    var q = '?day=' + encodeURIComponent(state.day);
+    var tasks = [
+      getJson('/pet/thoughts' + q).catch(function () { return null; }),
+      getJson('/pet/diary' + q).catch(function () { return null; }),
+      getJson('/state').catch(function () { return null; }),
+    ];
+    return Promise.all(tasks).then(function (res) {
+      var th = res[0] || { items: [], days: [] };
+      var di = res[1] || { items: [], days: [] };
+      var st = res[2] || null;
+      state.day = th.day || di.day || state.day;
+      state.thoughts = Array.isArray(th.items) ? th.items : [];
+      state.diary = Array.isArray(di.items) ? di.items : [];
+      state.days = mergeDays(th.days, di.days);
+      if (!state.days.length) state.days = [state.day];
+      if (state.days.indexOf(state.day) < 0) state.days.unshift(state.day);
+      state.timeline = buildTimeline(state.thoughts, state.diary);
+      state.mood = deriveMood(st, state.timeline);
+      state.weather = weatherOf(st);
+      state.summary = di.summary || null;
+      state.summaryAuto = (state.day === localDayKey());
+      render();
+      /* 今天：总是向后端要一次摘要 —— 有缓存后端秒回；素材变了才不会给主人看旧稿。 */
+      if (state.summaryAuto) requestSummary(state.day);
+    }).catch(function (e) {
+      console.warn('[diary]', e);
+      fail('今天还没发生什么，我在这儿等你');
+    });
+  }
+
+  /* 🔴 2026-11-15 移除 loadMemory（/pet/memory/review、/pet/memory/state 与
+     dedupeMemory/memJaccard 等一整套）：那是「她记得的（不分日期）」区块的数据源。
+     按主人「日记分日期」的标准整体下线 —— 记忆库本身不动，聊天照常用。 */
+
+  function shiftDay(delta) {
+    var i = state.days.indexOf(state.day);
+    if (i < 0) return;
+    var j = i + delta;
+    if (j < 0 || j >= state.days.length) return;
+    load(state.days[j]);
+  }
+
+  function closeDiary() {
+    try { window.chrome.webview.postMessage('diary:close'); }
+    catch (_) { try { window.close(); } catch (_) { } }
+  }
+
+  /* ── 页眉拖动：日记窗是透明的无边框窗口 ── */
+  (function () {
+    var head = el('head');
+    if (!head) return;
+    head.addEventListener('mousedown', function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest('button')) return;
+      try { window.chrome.webview.postMessage('diary:drag'); } catch (_) { }
+    });
+  })();
+
+  el('prevDay').addEventListener('click', function () { shiftDay(1); });    // days 新的在前
+  el('nextDay').addEventListener('click', function () { shiftDay(-1); });
+  el('todayBtn').addEventListener('click', function () { load(localDayKey()); });
+  el('close').addEventListener('click', closeDiary);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeDiary();
+    if (e.key === 'ArrowLeft') shiftDay(1);
+    if (e.key === 'ArrowRight') shiftDay(-1);
+  });
+
+  /* ⭐ 2026-11-09：她叫什么，本子就叫什么。《小鱼日记》是默认，不是死字。 */
+  function loadPersonaTitle() {
+    getJson('/pet/persona').then(function (j) {
+      var name = j && j.ok && j.profile && String(j.profile.selfName || '').trim();
+      if (!name) return;
+      var t = el('title'); if (t) t.textContent = name + '日记';
+      try { document.title = name + '日记'; } catch (_) { }
+    }).catch(function () { });
+  }
+
+  load();
+  loadPersonaTitle();
+})();
+</script>
+</body>
+</html>

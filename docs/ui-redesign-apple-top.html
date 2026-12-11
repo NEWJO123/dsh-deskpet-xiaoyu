@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌宠面板 · Apple 顶部导航版</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#dfe2e8;color:#1c1c1e;
+    font-family:"SF Pro Text","SF Pro Display","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body:before{content:"";position:fixed;inset:0;background:
+    radial-gradient(1200px 700px at 15% 0%,rgba(255,255,255,.8),transparent 55%),
+    linear-gradient(135deg,#d6dae2 0%,#eef0f3 48%,#cfd4dd 100%);z-index:-1}
+  .stage{width:1432px;padding:34px 40px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .app{border-radius:20px;overflow:hidden;min-height:980px;position:relative;
+    box-shadow:0 24px 70px rgba(30,34,45,.22),0 1px 0 rgba(255,255,255,.8) inset}
+  .app.light{background:#f2f2f7;border:1px solid rgba(0,0,0,.08)}
+  .app.dark{background:#000;border:1px solid rgba(255,255,255,.12);color:#fff;box-shadow:0 24px 70px rgba(0,0,0,.36)}
+  .inner{padding:24px 30px 58px}
+  .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+  .brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;letter-spacing:.02em}
+  .brand small{display:block;font-size:8.5px;letter-spacing:.18em;color:#8e8e93;font-weight:500;margin-top:3px}
+  .status{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:#8e8e93;padding-top:3px}
+  .dot{width:6px;height:6px;border-radius:50%;background:#34c759}
+  .dark .dot{background:#30d158}
+
+  /* top navigation: Apple segmented control */
+  .nav{margin-top:20px;background:rgba(118,118,128,.12);border-radius:11px;padding:3px;display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+  .dark .nav{background:rgba(118,118,128,.24)}
+  .nav span{font-size:12px;color:#3c3c43;text-align:center;padding:7px 8px;border-radius:8px;letter-spacing:.01em}
+  .dark .nav span{color:#d1d1d6}
+  .nav span.on{background:#fff;color:#000;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .dark .nav span.on{background:#636366;color:#fff}
+
+  .h1{font-size:32px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:26px 0 0}
+  .sub{font-size:12px;line-height:19px;color:#6e6e73;margin:7px 0 0}
+  .dark .sub{color:#8e8e93}
+  .section{margin-top:25px}
+  .section h2{font-size:11px;font-weight:600;letter-spacing:.02em;color:#6e6e73;margin:0 0 8px 4px}
+  .dark .section h2{color:#8e8e93}
+  .group{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .dark .group{background:#1c1c1e;box-shadow:none}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 16px;min-height:50px}
+  .row + .row{border-top:1px solid rgba(60,60,67,.16)}
+  .dark .row + .row{border-color:rgba(84,84,88,.5)}
+  .grow{flex:1;min-width:0}
+  .t{font-size:14px;font-weight:500;letter-spacing:-.01em}
+  .d{font-size:11px;line-height:16px;color:#8e8e93;margin-top:2px}
+  .value{color:#8e8e93;font-size:12px;flex:none}
+  .value.good{color:#34c759;font-size:11px;font-weight:600}
+  .dark .value.good{color:#30d158}
+  .chev{color:#c7c7cc;font-size:21px;font-weight:300;line-height:1;flex:none}
+  .dark .chev{color:#48484a}
+  .avatar{width:36px;height:36px;border-radius:9px;background:linear-gradient(180deg,#f5c7d5,#e693ae);display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+  .persona .row{min-height:46px}
+  .check{color:#007aff;font-size:16px;font-weight:600}
+  .dark .check{color:#0a84ff}
+  .switch{width:51px;height:31px;border-radius:20px;background:#e4e4e9;position:relative;flex:none;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.04)}
+  .dark .switch{background:#39393d}
+  .switch.on{background:#34c759}
+  .dark .switch.on{background:#30d158}
+  .switch i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.22);transition:.15s}
+  .switch.on i{left:22px}
+  .seg{display:inline-flex;background:rgba(118,118,128,.12);border-radius:9px;padding:2px;flex:none}
+  .seg span{font-size:11px;padding:5px 9px;border-radius:7px;color:#3c3c43}
+  .dark .seg span{color:#d1d1d6}
+  .seg span.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+  .dark .seg span.on{background:#636366;color:#fff}
+  .btn{font-size:12px;padding:7px 12px;border-radius:9px;border:0;font-family:inherit;flex:none}
+  .btn.blue{background:#007aff;color:#fff;font-weight:600}
+  .dark .btn.blue{background:#0a84ff}
+  .btn.tinted{background:rgba(0,122,255,.12);color:#007aff;font-weight:600}
+  .dark .btn.tinted{background:rgba(10,132,255,.18);color:#64b5ff}
+  .btn.gray{background:rgba(118,118,128,.12);color:#007aff;font-weight:600}
+  .dark .btn.gray{background:rgba(118,118,128,.25);color:#64b5ff}
+
+  .movie-card{background:#fff;border-radius:14px;padding:14px;display:flex;gap:14px;margin-top:22px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .dark .movie-card{background:#1c1c1e}
+  .poster{width:62px;height:86px;border-radius:8px;background:linear-gradient(145deg,#f4c66a,#d7863f 55%,#8b3f2f);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.92);font-size:20px;flex:none}
+  .movie-main{flex:1;min-width:0;padding-top:2px}
+  .movie-title{font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.35}
+  .movie-meta{font-size:11px;color:#8e8e93;margin-top:4px}
+  .pill{display:inline-block;font-size:9.5px;font-weight:600;color:#34c759;background:rgba(52,199,89,.12);border-radius:20px;padding:3px 8px;margin-bottom:6px}
+  .dark .pill{color:#30d158;background:rgba(48,209,88,.15)}
+  .progress{height:4px;border-radius:4px;background:#e4e4e9;margin-top:13px;overflow:hidden}
+  .dark .progress{background:#39393d}
+  .progress i{display:block;height:100%;width:41%;background:#007aff;border-radius:4px}
+  .dark .progress i{background:#0a84ff}
+  .progress-label{font-size:10px;color:#8e8e93;margin-top:6px}
+  .actions{display:flex;gap:8px;align-items:center;margin-top:13px}
+  .hint{font-size:10px;color:#8e8e93;margin-left:2px}
+  .footer{position:absolute;left:30px;right:30px;bottom:18px;display:flex;justify-content:space-between;font-size:9.5px;color:#8e8e93;letter-spacing:.03em}
+  .dark .footer{color:#636366}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- 浅色：桌宠设置，顶部导航 -->
+  <section class="app light">
+    <div class="inner">
+      <div class="topbar">
+        <div class="brand"><div style="width:23px;height:23px;border-radius:6px;background:linear-gradient(180deg,#3a9bff,#007aff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px">鱼</div><div>桌宠<small>DESKPET</small></div></div>
+        <div class="status"><span class="dot"></span>运行中 · b17</div>
+      </div>
+
+      <div class="nav">
+        <span class="on">桌宠设置</span><span>游戏专区</span><span>电影专区</span><span>实验预览</span>
+      </div>
+
+      <h1 class="h1">桌宠设置</h1>
+      <p class="sub">她在这里。安静、可控、不打断。</p>
+
+      <div class="section">
+        <h2>她现在怎么样</h2>
+        <div class="group">
+          <div class="row"><div class="avatar">鱼</div><div class="grow"><div class="t">小鱼 · INFP 治愈</div><div class="d">浮在桌面上 · 所有窗口之上</div></div><div class="switch on"><i></i></div></div>
+          <div class="row"><div class="grow"><div class="t">窗口宿主</div><div class="d">PetHost 已连接 · 素材完整</div></div><span class="value good">● 已就绪</span></div>
+        </div>
+      </div>
+
+      <div class="section persona">
+        <h2>她是谁</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">INFP · 治愈小鱼</div><div class="d">温柔安静，陪你发呆</div></div><span class="check">✓</span></div>
+          <div class="row"><div class="grow"><div class="t">ENTP · 毒舌本鱼</div><div class="d">嘴毒手勤，倒反天罡</div></div><span class="chev">›</span></div>
+          <div class="row"><div class="grow"><div class="t">ESFP · 元气小鱼</div><div class="d">自来熟表演家，什么都能庆祝</div></div><span class="chev">›</span></div>
+          <div class="row"><div class="grow"><div class="t">ISTJ · 维修工小鱼</div><div class="d">一丝不苟的新手引导员</div></div><span class="chev">›</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>弹幕 · 字幕 · 语音</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">弹幕</div><div class="d">只在她身边飘 / 满屏覆盖</div></div><div class="seg"><span>关</span><span class="on">她身边</span><span>满屏</span></div></div>
+          <div class="row"><div class="grow"><div class="t">字幕模式</div><div class="d">普通 = 对你说 · 直播间 = 给观众看</div></div><div class="seg"><span class="on">普通</span><span>直播间</span></div></div>
+          <div class="row"><div class="grow"><div class="t">语音</div><div class="d">edge-tts · 嘴型跟着声音走</div></div><div class="switch on"><i></i></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>真视觉</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">看屏幕</div><div class="d">默认关 · 只在你点「看一眼」时截前台窗口</div></div><div class="switch"><i></i></div></div>
+          <div class="row"><div class="grow"><div class="t">看一眼</div><div class="d">她会说出看见了什么、哪些看不清</div></div><button class="btn gray">打开</button></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>她的日记</h2>
+        <div class="group"><div class="row"><div class="grow"><div class="t">今天她记了什么</div><div class="d">12 条 · 能戳人的那句标一颗星</div></div><span class="chev">›</span></div></div>
+      </div>
+
+      <div class="footer"><span>高级设置 · 拖动方式</span><span>版本 0.6.6</span></div>
+    </div>
+  </section>
+
+  <!-- 深色：电影专区，顶部导航 -->
+  <section class="app dark">
+    <div class="inner">
+      <div class="topbar">
+        <div class="brand"><div style="width:23px;height:23px;border-radius:6px;background:linear-gradient(180deg,#3a9bff,#007aff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px">鱼</div><div>桌宠<small>DESKPET</small></div></div>
+        <div class="status"><span class="dot"></span>已连接</div>
+      </div>
+
+      <div class="nav">
+        <span>桌宠设置</span><span>游戏专区</span><span class="on">电影专区</span><span>实验预览</span>
+      </div>
+
+      <h1 class="h1">电影专区</h1>
+      <p class="sub">陪你看片，但不剧透，也不抢戏。</p>
+
+      <div class="movie-card">
+        <div class="poster">▶</div>
+        <div class="movie-main">
+          <div class="pill">已识别</div>
+          <div class="movie-title">阿斗归来了，博主被黑产夺舍…</div>
+          <div class="movie-meta">B站 · 151 秒 · 已建立索引</div>
+          <div class="progress"><i></i></div>
+          <div class="progress-label">播放进度 61 / 151 秒 · 浏览器 UIA 精确对轴</div>
+        </div>
+      </div>
+
+      <div class="actions"><button class="btn blue">认出在看的片子</button><button class="btn tinted">手动选择</button><span class="hint">或者直接贴网址</span></div>
+
+      <div class="section">
+        <h2>抽帧索引</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">建索引（后台）</div><div class="d">B站快照 · 0 token</div></div><span class="chev">›</span></div>
+          <div class="row"><div class="grow"><div class="t">整片浏览</div><div class="d">57 段 · 12 个切点</div></div><span class="chev">›</span></div>
+          <div class="row"><div class="grow"><div class="t">搜片段</div><div class="d">黑屏 / 很响 / 打斗 / 01:23</div></div><span class="chev">›</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>陪看</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">电影陪伴</div><div class="d">按事件记忆挑该说话的时候说</div></div><div class="switch on"><i></i></div></div>
+          <div class="row"><div class="grow"><div class="t">智能弹幕</div><div class="d">本地 T0 找事件 + 事件边界看三帧</div></div><div class="switch on"><i></i></div></div>
+          <div class="row"><div class="grow"><div class="t">弹幕密度</div><div class="d">日常 / 高密度 / 恐怖护体</div></div><div class="seg"><span class="on">日常</span><span>高密度</span><span>护体</span></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>浏览器桥</h2>
+        <div class="group">
+          <div class="row"><div class="grow"><div class="t">CDP 端口</div><div class="d">自动找 9222 / 9223 / 9333</div></div><span class="value">自动</span></div>
+          <div class="row"><div class="grow"><div class="t">连接状态</div><div class="d">没开 CDP · UIA 兜底可用</div></div><span class="value good">● 可用</span></div>
+        </div>
+      </div>
+
+      <div class="footer"><span>看一眼电影画面</span><span>整理人物 / 时间线</span></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

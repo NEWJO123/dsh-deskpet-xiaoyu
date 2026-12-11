@@ -1,0 +1,901 @@
+/* dsh-deskpet-xiaoyu 网页桌宠样式（Anime2.5DRig 引擎版 v7）
+   🔴 2026-10-24 宿主换成 WebView2CompositionControl（v7），走**逐像素真透明**：
+   页面底色就是 transparent，宿主分层窗也是全透明 ⇒ 桌面上只看见她本人。
+   （v6 的洋红 #FF00FF 色键方案已废弃——WPF 会在 Show 后把 EX 样式刷回去，
+     SetLayeredWindowAttributes 恒返回 False，色键根本抠不掉。）
+   ⚠️ 因此这里**不许**再出现任何整块不透明的底板色，否则就是"背景不透明"。 */
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+/* 预览时想看"白底效果"可以加 ?bg=white —— 只是调试用，不影响宿主 */
+html.debug-white, html.debug-white body { background: #f5f5f5; }
+/* 🔴 比例修正：canvas 保持 1:1 原始纵横比，按**画布区**缩放，绝不拉伸。
+   ⚠️ 2026-10-25：窗口结构是「气泡带 + 画布 + 脚位」（见 PetHost.cs），
+   所以画布要**贴在脚位之上**（bottom = --foot-gap），不是贴窗口底。
+   写 width:100% 会按窗口宽撑大、人物变大且与命中区错位，所以用 --canvas-w。 */
+#gl { position: fixed; left: 50%; bottom: var(--foot-gap, 190px); transform: translateX(-50%);
+  width: var(--canvas-w, 100%); height: auto; aspect-ratio: 1 / 1; z-index: 2; }
+
+/* ── 弹幕层 ──
+   🔴 2026-10-25 主人：「弹幕有点卡顿，运行不流畅」
+   修法：从 Web Animations（每个弹幕一个动画对象 + onfinish 主线程回调 + 每帧时间轴调度）
+   换成**纯 CSS animation**：只动 transform（合成器直接做，不重排不重绘），
+   配 will-change + contain 让每条独立成层；距离/时长由 JS 注入 --dm-dist / --dm-dur。 */
+/* ⭐ 2026-11-11：局域弹幕占**气泡带 + 画布整块**（不再只围着她画布的一小圈）。
+   具体 left/top/width/height 由 pet.js 的 syncDanmakuBox() 按 --bubble-band /
+   --foot-gap / #gl 算；这里给 0 是防止 JS 还没跑时撑出整窗。
+   层级放在 #pet(5) 和 #pet-bubble(6) 下面：弹幕铺满整块，但不会盖住她正在说的话。 */
+#danmaku { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; display: none; z-index: 4;
+  contain: layout style; }
+.dm {
+  position: absolute; left: 100vw; white-space: nowrap; font-weight: 700;
+  text-shadow: 0 0 4px rgba(0,0,0,.85), 0 1px 2px rgba(0,0,0,.9);
+  /* 每条独立成合成层：只动 transform ⇒ 不重排不重绘 */
+  will-change: transform; contain: layout style;
+  /* ⚠️ 这里**故意不写 animation 简写**：具体名字/时长由 JS 逐条注入
+     （dmA/dmB 交替，用来在不读布局的前提下重启动画）。 */
+  backface-visibility: hidden;
+}
+@keyframes dmA {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(var(--dm-dist, -100vw), 0, 0); }
+}
+/* dmB 与 dmA **完全一致**，只是名字不同 —— 见上面注释：
+   交替换名就能重启动画，不必读 offsetWidth（去掉强制同步重排）。 */
+@keyframes dmB {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(var(--dm-dist, -100vw), 0, 0); }
+}
+
+/* ⭐ 2026-11-05 弹幕形式：top / bottom 固定槽位，pop 随机弹出。
+   跟全屏 danmaku.html 同一套视觉语义，但尺寸按局域窗口缩放。 */
+.dm.dm-top, .dm.dm-bottom, .dm.dm-pop {
+  left: 50%;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+@keyframes dmFixed {
+  0%   { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(.94); }
+  10%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  82%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -6px, 0) scale(.96); }
+}
+@keyframes dmPop {
+  0%   { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(.45); }
+  14%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1.08); }
+  24%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+  82%  { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(.82); }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   ⭐ 观众评论「悬停条」（2026-10-27 主人方案）
+   ──────────────────────────────────────────────────────────────────
+   主人原话：「可以满屏飘观众评论但是**要回的那句话要飘在小鱼的头上，
+   然后停住，小鱼回答完才飘走**」
+
+   所以这一层只有一条，永远停在**她头顶上方**（= 窗口顶部那条气泡带里）：
+     · 从右边飞进来 → 停住 → 她说完 → 继续往左飞出去
+     · 停住期间**不挡任何东西**（pointer-events:none，她自己的弹幕照常飘）
+
+   位置：贴窗口顶。宿主给窗口留了 BubbleBand（170 DIP）专门装"头顶上的东西"，
+   气泡挂在带子底部（贴她头顶），所以悬停条放在**带子最上面**，
+   和气泡上下叠两层、互不遮挡。
+
+   ⚠️ 跟 #danmaku 分开成两层，是因为悬停条要**暂停动画**（animation-play-state），
+      而弹幕那层是纯循环、不能停。混在一起改起来容易把弹幕弄卡。
+   ══════════════════════════════════════════════════════════════════ */
+#reply-pin {
+  position: fixed; left: 0; right: 0; top: 0; height: 0;
+  overflow: visible; pointer-events: none; display: none; z-index: 14;
+  contain: layout style;
+}
+#reply-pin.on { display: block; }
+/* 一条悬停评论：绝对定位，left 由 JS 设，动画只动 transform */
+#reply-pin .pin {
+  position: absolute; top: 4px; white-space: nowrap;
+  font-weight: 700; font-size: 16px; line-height: 22px;
+  padding: 3px 10px; border-radius: 11px;
+  /* 深色底：它停在屏幕上一动不动，纯字会糊在壁纸上、也会被气泡抢镜 */
+  background: rgba(14, 18, 28, .90);
+  border: 1px solid rgba(127, 227, 255, .55);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .55);
+  color: #d8f6ff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+  will-change: transform; contain: layout style; backface-visibility: hidden;
+}
+/* 礼物那条更显眼（黄一点、亮一点）—— 主人一视同仁的是"谢"，
+   不是"看不看得见"，礼物本来就该被看见一次 */
+#reply-pin .pin.is-gift {
+  color: #FFE9A3;
+  border-color: rgba(255, 210, 74, .75);
+  box-shadow: 0 3px 14px rgba(255, 190, 60, .32), 0 0 0 1px rgba(255, 210, 74, .18) inset;
+}
+/* 飞进（从右进来） */
+@keyframes pinIn {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(var(--pin-x, -50%), 0, 0); }
+}
+/* 飞出（往左飞走）。跟 pinIn **同一个方向**，之所以分开取名，
+   是因为出场必须从 0 开始 —— 而此刻元素的位置已经固化在 `left` 里了，
+   transform 归零正好就是"它停住的地方"。
+   ⚠️ 复用 pinIn 会从它的 0% 重放（如果 pinIn 的 0% 不是 0 就会跳），
+      分开一个名字最稳，也一眼看得出这是两段。 */
+@keyframes pinOut {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(var(--pin-x, -100vw), 0, 0); }
+}
+
+/* ── 她本体容器 ──
+   🔴 跟着 canvas 缩放：canvas 是 1:1 贴在底部居中的，这里用同样的盒子规则
+   （宽 = min(100vw, 100vh)，aspect-ratio 1/1，贴底居中），内部全部用百分比，
+   这样无论窗口多大，热区/泡泡/台词条都跟画面里的人对齐。
+
+   🔴🔴 2026-10-25 主人「文本框显示不完全」的修法：
+   窗口现在**不是正方形**，而是「上面一条气泡带 + 下面一个正方形画布」（见 PetHost.cs
+   的 BubbleBand）。所以：
+     · #pet 仍然占**底部那个正方形**（bottom:0，宽 min(100vw,100vh)）—— 人物对齐不变
+     · #pet-bubble 允许**长出 #pet 的顶边**（不再被 #pet 的高度裁），
+       因为它所在的父级 #pet 没有 overflow:hidden，气泡顶到窗口顶部那条带子里
+   把气泡的 bottom 从 82% 改成 100%（贴着她头顶），再给 max-height 兜住极端长句。 */
+#pet { position: fixed; left: 50%; bottom: var(--foot-gap, 190px); transform: translateX(-50%);
+  width: var(--canvas-w, 100%); aspect-ratio: 1 / 1; cursor: grab; z-index: 5; }
+#pet:active { cursor: grabbing; }
+/* 泡泡：头顶上方；逐字输出用（百分比定位，随画布缩放） */
+/* ══ ⭐⭐ 2026-11-10 气泡重做（主人：「气泡，美化及出现的时机」）══
+   ──────────────────────────────────────────────────────────────
+   ## 旧版三个病
+     ① **材质不统一**：状态栏/输入框是玻璃（blur 20 + 半透明），气泡却是
+        `rgba(30,32,40,.94)` 的**实心深色块** —— 并排看像两个不同软件的东西。
+     ② **尾巴是颗痣**：`::after` 是个 10×10 圆角方块，贴在左下角，
+        不像"从她头上冒出来"，像一个多余的圆点。
+     ③ **长句会被窗口顶边切掉**（这是真 bug，见 pet.js 的 BUBBLE 段）：
+        `max-height:78vh`(=468px) 但真实可用只有 166px，`overflow:hidden`
+        又没有滚动条 ⇒ 超过 200 字的回复，上半截**永远看不见**。
+
+   ## 这一版
+     · 材质：跟状态栏/输入框同一套玻璃（14px 圆角 + blur16 + 内高光 + 分层柔影）
+     · 尾巴：独立元素 `#pet-bubble-tail`，旋转 45° 的**真尖角**，
+       跟着气泡一起淡入淡出；不能放在气泡内部 —— 气泡现在要能滚动，
+       `overflow` 会把尾巴一起裁掉。
+     · 高度：`--bubble-max-h` 由 JS 按**真实可用空间**算（不是写死 vh），
+       超出才内部滚动，滚动条隐藏 + 底部渐隐提示"下面还有"。
+     · 字号 13/20：跟输入框对齐，长句一行能放 32 个汉字。 */
+#pet-bubble { position: absolute; bottom: calc(100% - var(--bubble-lift, 0px)); margin-bottom: 6px;
+  left: 50%; transform: translateX(-50%);
+  /* 🔴 2026-10-25 修「宽度只有一半」：绝对定位元素默认"收缩到内容宽"，
+     max-width 只是上限、不会主动撑开 ⇒ 中文按最短换行，竖着长成一长条。
+     用 width:max-content + max-width 顶住：短句按内容宽（居中好看），
+     长句撑到上限再换行，横向铺满、行数少、不容易被窗口顶边裁。 */
+  width: max-content;
+  /* ⭐ 2026-11-10：96vw 在"她靠近屏幕左/右边缘"时会被屏幕边裁掉（真机截图里
+     113 字的天气回答左边少了「查」字）。74vw 留足屏幕边缘余量（实测窗口左缘
+     有 51 DIP 在屏幕外），同时仍够宽（约 28 个汉字/行），不会挤成长条。 */
+  max-width: 74vw; min-width: 92px; min-height: 20px;
+  padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 20px;
+  letter-spacing: .1px;
+  /* 🔴🔴🔴 2026-11-10 真机截图抓到的**可读性**问题（比"好看"重要得多）：
+     原来 .72 的透明度，气泡压在 DSH 页面上时，背后的黑字会**透进来**——
+     实测长气泡里"我特别想伸手把你的眉头按下去"和背后的
+     "DeepSeek harness 崩溃后功能"叠在一起，两层字互相干扰，看不清她说了什么。
+     气泡是**她说话的地方**，第一个要求永远是"字看得清"。
+     ## 为什么不是简单调深
+       直接把 alpha 拉高会让气泡变黑（基色本来就是深色）。
+       要"看着还是这个亮度、但更不透"，得**同时**把基色提亮：
+         .72 × (20,24,34) + .28 × 白(241) ≈ 78   ← 现在的观感
+         .92 × (56,64,74) + .08 × 白(241) ≈ 71   ← 新配方，亮度接近
+       代价是背景透过来少了很多（.28 → .08，透光率降到 1/3.5）。
+     ## 剩下的"玻璃感"靠什么
+       1px 白色描边 + 顶部内高光 + backdrop blur（把背后糊掉）+ 分层柔影。
+       —— 这才是真正的"毛玻璃"：不是"很透"，是"柔"。 */
+  background: rgba(56, 64, 74, .92);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  color: #fff; border: 1px solid rgba(255,255,255,.13);
+  /* 🔴🔴 2026-11-10 像素测量驱动的一次修正：
+     原来的 24px/44px 大阴影会把**气泡正下方那块背景**压暗 40+ 个灰阶，
+     而尾巴就长在那块地方、又是半透明 ⇒ 尾巴合成出来比气泡本体黑一大截
+     （实测 R35 vs R78），5 倍放大看像一根黑刺。
+     ⇒ 阴影收窄减淡（只保留"贴地 + 中景"两层，去掉最远那层）。
+        这同时更符合"轻轻浮着、不要一圈黑雾"的要求。
+     ⇒ 尾巴颜色现在跟本体一致（见 #pet-bubble-tail）。 */
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.12),
+    0 3px 8px rgba(0,0,0,.10),
+    0 8px 16px rgba(0,0,0,.08),
+    inset 0 1px 0 rgba(255,255,255,.14);
+  white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+  animation: pop .18s cubic-bezier(.2,.9,.3,1.15);
+  pointer-events: none; display: none; z-index: 6;
+  /* 高度上限由 JS 写进 --bubble-max-h（真实可用空间，不是 vh）；
+     超了就内部滚动 —— 字一定看得完，绝不长到窗口外去。 */
+  max-height: var(--bubble-max-h, 290px);
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  scrollbar-width: none;
+  transition: opacity .19s ease, transform .19s ease;
+}
+#pet-bubble::-webkit-scrollbar { width: 0; height: 0; }
+/* 内容溢出时加 .is-scroll：底部渐隐，一眼看出"下面还有"，不是被切了 */
+#pet-bubble.is-scroll {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), rgba(0,0,0,.15) 100%);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 20px), rgba(0,0,0,.15) 100%);
+}
+/* 出场：从她头顶"冒"出来（不是从上面掉下来） */
+@keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.94); } }
+/* 退场：往下缩回去一点再消失（有"收回去"的手感，不是硬切） */
+#pet-bubble.bb-out { opacity: 0; transform: translateX(-50%) translateY(4px) scale(.97); }
+/* ⭐ 尾巴：朝下的三角，跟气泡**同材质**。
+   🔴🔴 2026-11-10 真机截图（放大 2 倍看）抓到的两个毛病：
+     ① 颜色比气泡本体**深一大截** —— 气泡有 backdrop-filter（把背后的浅色页面
+        模糊进来 ⇒ 整体偏灰蓝），尾巴没有 ⇒ 只剩自己的 .74 深色 ⇒ 像一根黑刺。
+     ② 太细太长，不像"从她头上冒出来"，像扎了个钉子。
+   ## 这一版
+     · 尾巴也加 backdrop-filter（跟气泡同一套），颜色自然一致；
+     · 改成 **16×9 的横向三角**（用 clip-path 直接切，不旋转 —— 旋转 + clip
+       算出来的形状不直观，还容易出一根细线）；
+     · 顶边压在气泡底边下面 1px，接缝看不出来。 */
+#pet-bubble-tail {
+  position: absolute; left: 50%;
+  bottom: calc(100% - var(--bubble-lift, 0px));
+  /* 🔴🔴 2026-11-10 真机像素测量抓到的真因（肉眼只看到"尾巴发黑"）：
+     尾巴原本 z-index:5、气泡 z-index:6 ⇒ **气泡那 5 层 box-shadow 全画在尾巴上面**，
+     把尾巴压成 R35~62，而气泡本体是 R78~85 —— 同一块材质差了一倍，看着像根黑刺。
+     ⇒ 尾巴提到 z-index:7（压过气泡和它的阴影）。
+     ⇒ 同时 margin-bottom 从 -1px 改成 0：不许跟气泡底边重叠 ——
+        两层 .72 半透明叠在一起会变成 .92 的一条黑线。 */
+  margin-bottom: 0;
+  width: 16px; height: 9px;
+  background: rgba(56, 64, 74, .92);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform: translateX(-50%);
+  pointer-events: none; display: none; z-index: 7;
+  transition: opacity .19s ease, transform .19s ease;
+}
+#pet #pet-bubble-tail.bb-on { display: block; }
+#pet-bubble-tail.bb-out { opacity: 0; }
+/* 她在动脑：气泡底色泛青 + 左下角三个点依次呼吸（旧版只有 JS 加 class、
+   完全没有 CSS 规则 ⇒ 思考中零视觉反馈，主人以为她没反应）。 */
+#pet-bubble.is-thinking {
+  background: rgba(16, 26, 38, .78);
+  border-color: rgba(125, 211, 252, .40);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.18),
+    0 4px 8px rgba(0,0,0,.16),
+    0 12px 22px rgba(0,0,0,.18),
+    0 24px 44px rgba(0,0,0,.14),
+    inset 0 1px 0 rgba(255,255,255,.14),
+    0 0 0 1px rgba(125,211,252,.12);
+  color: #eaf6ff;
+}
+#pet-bubble.is-thinking::after {
+  content: ''; position: absolute; left: 14px; bottom: 6px;
+  width: 4px; height: 4px; border-radius: 50%; background: #7dd3fc;
+  box-shadow: 8px 0 0 rgba(125,211,252,.55), 16px 0 0 rgba(125,211,252,.25);
+  animation: thinkDot 1.1s ease-in-out infinite;
+}
+@keyframes thinkDot { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+/* ⭐ 她的「所思所想」常驻气泡（主人 2026-10-24 定的设计初衷）
+   和普通泡泡的区别：**不自动消失**，因为主人要的是"持续看见她在干嘛"，
+   一闪就没等于没做。说话口吻的宽度也给足，别把一句话挤成两行截断。 */
+#pet-bubble.is-activity {
+  /* 🔴 2026-10-25：这里原来是 max-width:88% —— 88% 是相对 #pet（画布宽）算的，
+     一句话稍微长点就换行、再长就被窗口裁。现在气泡有专门的顶部带子可以长，
+     所以给足宽度（96vw，几乎顶满窗口），只为"别贴边"留一点余量。 */
+  max-width: 96vw; min-width: 96px;
+  padding: 10px 14px 10px 20px; font-size: 13px; line-height: 20px;
+  /* 2026-11-10：跟着气泡一起改成不透明一点的玻璃（原来 .96 实心太闷、.74 又太透） */
+  background: rgba(52, 62, 76, .93);
+  border: 1px solid rgba(120, 180, 255, .32);
+  color: #eaf2ff;
+  animation: actIn .26s cubic-bezier(.2,.9,.3,1.05);
+}
+/* 思考中：左侧一个小呼吸点，让人一眼看出"她还在动脑" */
+#pet-bubble.is-activity::before {
+  content: ''; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px;
+  margin-top: -3px; border-radius: 50%; background: #6cb6ff;
+  box-shadow: 0 0 8px #6cb6ff; animation: actPulse 1.4s ease-in-out infinite;
+}
+@keyframes actIn { from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.94); } }
+@keyframes actPulse { 0%,100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+/* ⭐⭐ 2026-11-08 她要动危险东西时问主人一句（气泡上两个按钮）。
+   设计：位置跟她的话一样在头顶上方，但**能点**（气泡本身是 pointer-events:none）。
+   视觉上要像"她在问你"，不像系统弹窗 —— 所以没有标题栏、没有图标、只有一句话 + 两个小按钮。 */
+#pet-ask {
+  position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92vw; min-width: 130px;
+  padding: 9px 11px; border-radius: 12px; font-size: 12.5px; line-height: 18px;
+  background: rgba(34, 28, 22, .97); color: #ffeede;
+  border: 1px solid rgba(255, 196, 120, .5);
+  box-shadow: 0 6px 22px rgba(0,0,0,.45);
+  z-index: 9; pointer-events: auto; white-space: pre-wrap; word-break: break-word;
+  animation: pop .25s ease-out;
+}
+#pet-ask::after { content: ''; position: absolute; bottom: -6px; left: 26px; width: 10px; height: 10px;
+  border-radius: 50%; background: inherit; border: inherit; border-top: 0; border-left: 0; }
+#pet-ask-text { margin-bottom: 7px; }
+#pet-ask-btns { display: flex; gap: 6px; justify-content: flex-end; }
+#pet-ask-btns button {
+  font: inherit; font-size: 12px; padding: 3px 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.24); background: rgba(255,255,255,.10); color: #fff;
+}
+#pet-ask-btns button:hover { background: rgba(255,255,255,.20); }
+#pet-ask-btns button[data-choice="yes"] { background: rgba(120, 200, 255, .26); border-color: rgba(120,200,255,.55); }
+#pet-ask-btns button[data-choice="no"] { opacity: .78; }
+/* 太久没更新（>90s）：颜色收敛成灰，别假装她还在忙 */
+#pet-bubble.is-activity.is-stale {
+  border-color: rgba(255,255,255,.16); color: #9aa3b2;
+}
+#pet-bubble.is-activity.is-stale::before { background: #6b7280; box-shadow: none; animation: none; opacity: .5; }
+/* ⭐ 2026-11-07 情绪余温：气泡的外观跟着内容走（恐怖=暗红、悲伤=冷灰蓝、兴奋=暖橙）。
+   🔴 2026-11-10：全部改成"提亮基色 + 高不透明度"（同正文气泡的配方）——
+   情绪靠**色相**表达，不靠"变成一块实心色块"，也不能透到看不清字。 */
+#pet-bubble[data-mood="scared"]{background:rgba(92,52,60,.93);border-color:rgba(255,120,120,.46);color:#ffe4e4;}
+#pet-bubble[data-mood="nervous"]{background:rgba(96,74,50,.93);border-color:rgba(255,184,77,.42);color:#fff0d9;}
+#pet-bubble[data-mood="sad"]{background:rgba(58,66,82,.93);border-color:rgba(157,180,208,.38);color:#dfe8f5;}
+#pet-bubble[data-mood="warm"]{background:rgba(94,66,78,.93);border-color:rgba(255,179,199,.42);color:#ffeaf1;}
+#pet-bubble[data-mood="excited"]{background:rgba(100,68,44,.93);border-color:rgba(255,159,67,.5);color:#fff3e0;}
+#pet-bubble[data-mood="calm"]{background:rgba(52,68,80,.93);border-color:rgba(127,227,255,.32);color:#e2f8ff;}
+#pet-bubble[data-mood="relieved"]{background:rgba(50,76,66,.93);border-color:rgba(159,230,201,.42);color:#e9fff7;}
+/* 尾巴要跟气泡同一个底色 —— 否则出现"玻璃身子 + 黑尾巴"的割裂 */
+#pet-bubble-tail[data-mood="scared"]{background:rgba(92,52,60,.93);border-color:rgba(255,120,120,.46);}
+#pet-bubble-tail[data-mood="nervous"]{background:rgba(96,74,50,.93);border-color:rgba(255,184,77,.42);}
+#pet-bubble-tail[data-mood="sad"]{background:rgba(58,66,82,.93);border-color:rgba(157,180,208,.38);}
+#pet-bubble-tail[data-mood="warm"]{background:rgba(94,66,78,.93);border-color:rgba(255,179,199,.42);}
+#pet-bubble-tail[data-mood="excited"]{background:rgba(100,68,44,.93);border-color:rgba(255,159,67,.5);}
+#pet-bubble-tail[data-mood="calm"]{background:rgba(52,68,80,.93);border-color:rgba(127,227,255,.32);}
+#pet-bubble-tail[data-mood="relieved"]{background:rgba(50,76,66,.93);border-color:rgba(159,230,201,.42);}
+/* 命中热区（她躯干范围；泡泡和台词条各自独立接管点击） */
+#pet-body { position: absolute; top: 15%; left: 12%; right: 12%; bottom: 20%; }
+
+/* ══ 🎙 小鱼通话卡（2026-11-20，参考豆包打电话）══
+   贴在她右侧的空白里：不盖她的身体、不抢气泡，也不会让主人把视线
+   移到屏幕底部的输入框。卡片只负责“在听 / 识别中 / 说话中 / 字幕 / 打断”。
+   pointer-events: none 只让卡片本体不挡鼠标；两个按钮单独恢复点击。 */
+#voice-hud {
+  position: absolute; left: calc(100% + 6px); top: 18%;
+  width: 128px; box-sizing: border-box;
+  display: none; flex-direction: column; gap: 6px;
+  padding: 9px 10px 8px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(26,32,43,.94), rgba(14,18,26,.92));
+  border: 1px solid rgba(125,211,252,.30);
+  box-shadow: 0 10px 28px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.12);
+  color: #eaf6ff; font-size: 11.5px; line-height: 16px;
+  z-index: 8; pointer-events: none; user-select: none;
+}
+#voice-hud.on { display: flex; animation: vhIn .18s ease-out; }
+@keyframes vhIn { from { opacity: 0; transform: translateX(-5px) scale(.97); } }
+#voice-hud .vh-kicker { font-size: 9.5px; line-height: 12px; letter-spacing: .04em; color: rgba(190,225,255,.58); }
+#voice-hud .vh-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#voice-hud .vh-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: rgba(200,215,240,.45);
+  box-shadow: 0 0 0 3px rgba(255,255,255,.04);
+}
+#voice-hud.listening .vh-dot { background: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.20), 0 0 10px rgba(56,189,248,.6); }
+#voice-hud.thinking .vh-dot { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.18), 0 0 10px rgba(251,191,36,.5); animation: chatDotPulse 1.1s ease-in-out infinite; }
+#voice-hud.speaking .vh-dot { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.18), 0 0 10px rgba(251,191,36,.5); }
+#voice-hud-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #eaf6ff; }
+#voice-hud-wave { display: flex; align-items: flex-end; gap: 2px; height: 18px; padding: 0 1px; }
+#voice-hud-wave i { width: 3px; height: 4px; border-radius: 2px; background: #7dd3fc; opacity: .72; }
+#voice-hud.listening #voice-hud-wave i { animation: vhWave .78s ease-in-out infinite alternate; }
+#voice-hud-wave i:nth-child(2) { animation-delay: .08s; }
+#voice-hud-wave i:nth-child(3) { animation-delay: .17s; }
+#voice-hud-wave i:nth-child(4) { animation-delay: .03s; }
+#voice-hud-wave i:nth-child(5) { animation-delay: .21s; }
+#voice-hud-wave i:nth-child(6) { animation-delay: .11s; }
+#voice-hud-wave i:nth-child(7) { animation-delay: .25s; }
+#voice-hud-wave i:nth-child(8) { animation-delay: .15s; }
+@keyframes vhWave { from { height: 4px; opacity: .35; } to { height: 17px; opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { #voice-hud.listening #voice-hud-wave i { animation: none; height: 8px; } }
+#voice-hud .vh-line { display: none; max-height: 32px; overflow: hidden; word-break: break-word; }
+#voice-hud .vh-line.on { display: block; }
+#voice-hud .vh-user { color: #d8f3ff; }
+#voice-hud .vh-pet { color: #ffe9cc; }
+#voice-hud .vh-actions { display: none; gap: 5px; padding-top: 1px; }
+#voice-hud.on .vh-actions { display: flex; }
+#voice-hud .vh-actions button {
+  pointer-events: auto; flex: 1; font: inherit; font-size: 10.5px;
+  padding: 4px 0; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.20); background: rgba(255,255,255,.08); color: #eaf6ff;
+}
+#voice-hud .vh-actions button:hover { background: rgba(255,255,255,.16); }
+#voice-hud #voice-hud-hangup { color: #ffd7d7; border-color: rgba(255,120,120,.35); background: rgba(229,72,77,.16); }
+#voice-hud #voice-hud-hangup:hover { background: rgba(229,72,77,.30); }
+
+/* 输入框上方的语音回执：只读、不占布局、不抢输入焦点。 */
+#talkbar { position: relative; }
+#voice-echo {
+  position: absolute; left: 4px; bottom: calc(100% + 6px);
+  max-width: calc(100% - 8px); box-sizing: border-box;
+  padding: 4px 9px; border-radius: 9px;
+  background: rgba(16, 32, 46, .92); border: 1px solid rgba(125,211,252,.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  color: #d8f3ff; font-size: 11.5px; line-height: 16px;
+  white-space: normal; max-height: 32px; overflow: hidden;
+  pointer-events: none; z-index: 6;
+}
+
+/* ── ⭐ 底部停靠区（#dock）：按钮条 + 输入框 ──
+   🔴🔴🔴 2026-10-25 深夜 主人拍板的最终布局：
+     「3输入框移动到4最低排按钮下面，4最低排按钮要可以隐藏」
+     （1 说的是「输入框放宠物状态栏下面、状态栏可隐藏」—— 也是这个方向）
+
+   从上到下的顺序：她 → 按钮条 → 输入框。
+
+   为什么是**一个从她脚下往下排的 column flex**，而不是各写一个 fixed：
+     · 上一版的病是"两条独立的 fixed bottom 互相打架"：输入框长高就往上顶，
+       而且算错一点就互相盖（实测踩过 input.bottom=400 / toolbar.bottom=406 直接叠住）。
+     · 现在只有一个锚点：**她的脚线**（画布底边 = 窗口高 - --foot-gap）。
+       容器从这条线往下排，里面的东西按 DOM 顺序往下落。
+     · ⇒ 输入框永远在按钮条下面（主人第 3 条）；
+       ⇒ 按钮条永远贴着她的脚，不会飘到半空中（不藏的时候看着是连着的）；
+       ⇒ 输入框长高只往**下**长，绝不推动她、绝不推动按钮条
+         （主人上一轮说的"点一下就弹上去"，那种"往上蹿"彻底没了）。
+
+   ⚠️ 高度预算必须算死，否则会被窗口底边裁掉（实测各块高度）：
+       状态栏 44（按钮 30 + padding 6/6 + 边框 1/1）
+       + 间距 6
+       + 输入框外壳 16（上下 padding 7/7 + 边框 1/1）+ 输入框最多 100（96 + content-box 的 2/2）
+       + 底部留白 6
+       = 172 ⇒ 宿主那边 FootGap 定 190，留 18px 给"快捷键提示浮在输入框上方"。
+       （提示是绝对定位，不占流；余量够它浮出来不被窗口顶边/输入框压住。） */
+#dock {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  /* 锚点 = 她的脚线：画布贴底留 --foot-gap，所以脚线距窗口底正好是它 */
+  top: calc(100vh - var(--foot-gap, 190px));
+  width: calc(var(--canvas-w, 100%) + 44px);
+  display: flex; flex-direction: column; align-items: center;
+  gap: 6px;                                     /* 状态栏 ↔ 输入框之间那道缝 */
+  padding-bottom: 6px;                          /* 不贴着窗口最底边（贴边看着像被切了） */
+  z-index: 20; cursor: default;
+  pointer-events: none;                         /* 容器本身不吃点击（透明留白要点得到桌面） */
+}
+/* 只有真控件吃点击 —— 否则 #dock 那圈空白会把桌面的点击挡死 */
+#dock > * { pointer-events: auto; }
+/* 状态栏永久存在（只自动淡入淡出），不再有「隐藏按钮条」模式。 */
+
+/* ── 对话输入区（固定位置，永不跳动）──
+   🔴🔴🔴 2026-10-25 晚 主人三条反馈一起改：
+     「宠物下面的对话框要固定位置不要因为点击对话框就自动弹上去了」
+     「1.文本输入框太丑了。2.文本框只能输入三行就不变化了」
+
+   旧版的三个病（"会动"和"只有 3 行"的来源）：
+     ① 输入区只有 34px 缝（--foot-gap），而输入框要 26~60px ⇒ 必顶出缝、盖到她身上；
+        body.talking 还把按钮条往上推 ⇒ 一聚焦整块往上跳。
+     ② #talkbar 用 align-items:flex-end + JS 改 height ⇒ 长高时底边固定、顶边往上蹿，
+        看起来就是"点一下就弹上去"。
+     ③ max-height:60px（≈3 行）+ overflow ⇒ 第 4 行开始内部滚，不再长个。
+
+   新结构：
+     · 输入区 = 画布下面那条**固定高度的缝**（--foot-gap，宿主给 190）；
+     · #dock 贴缝底、内部竖排（按钮条在上、输入框在下）；输入框往上长，
+       但 max-height 卡在 96 ⇒ 绝不推动她、不推动按钮条、不改窗口。
+     · 底座 bottom 固定 5px ⇒ 主人要的"固定位置"（点不点都不动）。 */
+#talkbar {
+  /* 位置由 #dock 的 flex 决定，这里只负责"贴底、可显示/隐藏"。
+     ⚠️ 千万不要再写 bottom —— 上一版就是两个独立 fixed 打架。 */
+  width: 100%;
+  display: none;
+  cursor: default;
+}
+#talkbar.on { display: block; }
+/* 🔴 2026-10-26：常驻的排队指示（"还有 N 句排队"）。
+   原来只在气泡里闪一下就消失 ⇒ 主人连打几句后不知道还剩几句
+   ⇒ 看着像"她不动了"。现在它一直挂在那儿，直到队列清空。 */
+#chat-queue-badge {
+  font-size: 11px;
+  line-height: 15px;
+  color: #ffd479;
+  text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  padding: 0 0 3px 12px;
+  user-select: none;
+  pointer-events: none;
+}
+/* 输入框外壳：⭐ 2026-11-10 重做 —— 跟底部状态栏**同一套材质**（玻璃模糊 + 同款渐变 +
+   1px 内高光 + 18px 圆角），并排看是一家的东西，不再是"旧版裸 textarea"。 */
+#talk-wrap {
+  position: relative;                /* 发送键 absolute 挂它 */
+  display: flex; align-items: flex-end; gap: 6px;
+  padding: 7px 8px 7px 11px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(30,34,44,.86), rgba(16,18,24,.84));
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow:
+    0 12px 32px rgba(0,0,0,.38),
+    0 2px 8px rgba(0,0,0,.22),
+    inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+#talk-wrap:focus-within {
+  border-color: rgba(125,211,252,.55);
+  box-shadow:
+    0 12px 34px rgba(0,0,0,.42),
+    0 0 0 3px rgba(56,189,248,.16),
+    inset 0 1px 0 rgba(255,255,255,.18);
+}
+/* 在线状态点：灰=待机 / 青=在听 / 橙=在说。呼吸动画只在"在说"时跑。 */
+#chat-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  margin-bottom: 11px;                     /* 跟第一行文字垂直对齐 */
+  background: rgba(200,215,240,.38);
+  box-shadow: 0 0 0 3px rgba(255,255,255,.04);
+  transition: background .2s ease, box-shadow .2s ease;
+}
+#talk-wrap.listening #chat-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56,189,248,.20), 0 0 10px rgba(56,189,248,.55);
+  /* 录音时跟着真实音量呼吸：主人一眼能看出麦克风有没有收到声音 */
+  transform: scale(var(--mic-scale, 1));
+  transition: background .2s ease, box-shadow .2s ease, transform .08s linear;
+}
+#talk-wrap.speaking #chat-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251,191,36,.20), 0 0 10px rgba(251,191,36,.55);
+  animation: chatDotPulse 1.1s ease-in-out infinite;
+}
+@keyframes chatDotPulse {
+  0%, 100% { transform: scale(1); opacity: .95; }
+  50% { transform: scale(1.35); opacity: .65; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #talk-wrap.speaking #chat-dot { animation: none; }
+}
+#chat-input {
+  /* 🔴 关键：**不用 flex**。旧的 flex + align-items:flex-end 把 textarea
+     压成固定 34px，scrollHeight 读出来永远是被压缩后的值 ⇒ autoGrow 失效
+     （探针实测 7 行内容 h 仍是 34）。改成 block 之后 scrollHeight 才是真实内容高。 */
+  display: block; width: 100%; flex: 1 1 auto; min-width: 0;
+  font: inherit; font-size: 13px; line-height: 19px;
+  padding: 4px 0; border: 0; border-radius: 0;
+  background: transparent; color: #f2f6ff;
+  outline: none; user-select: text; cursor: text;
+  resize: none;
+  box-sizing: content-box;
+  /* min 34 = 1 行不塌；max 96 ≈ 5 行（19px 行高）—— 主人要的"不止三行" */
+  min-height: 34px; max-height: 96px;
+  overflow-y: auto; scrollbar-width: none;
+  caret-color: #7dd3fc;
+  transition: height .16s ease;
+}
+#chat-input::-webkit-scrollbar { display: none; }
+#chat-input::placeholder { color: rgba(200,215,240,.42); }
+/* 快捷键说明：平时不占位，聚焦后浮现在**输入框上方**（放下面会被窗口底边裁掉）。 */
+#chat-hint {
+  position: absolute; left: 12px; top: -17px;
+  font-size: 10.5px; line-height: 14px; color: rgba(200,215,240,.52);
+  opacity: 0; transform: translateY(2px);
+  transition: opacity .16s ease, transform .16s ease;
+  pointer-events: none; white-space: nowrap;
+}
+#talk-wrap:focus-within #chat-hint { opacity: 1; transform: translateY(0); }
+#chat-send {
+  flex: none; position: relative;
+  width: 32px; height: 32px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 11px; cursor: pointer;
+  color: #06121f;
+  background: linear-gradient(180deg, #7dd3fc, #38bdf8);
+  box-shadow: 0 2px 10px rgba(56,189,248,.38);
+  transition: transform .1s ease, filter .12s ease, box-shadow .12s ease;
+}
+#chat-send:hover { filter: brightness(1.08); box-shadow: 0 3px 14px rgba(56,189,248,.5); }
+#chat-send:active { transform: scale(.92); }
+#chat-send[disabled] { opacity: .45; cursor: default; filter: grayscale(.5); box-shadow: none; }
+#chat-mic {
+  flex: none; position: relative;
+  width: 32px; height: 32px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 11px; cursor: pointer;
+  color: rgba(236,244,255,.92);
+  background: rgba(255,255,255,.06);
+  transition: transform .1s ease, background .12s ease, color .12s ease;
+}
+#chat-mic:hover { background: rgba(255,255,255,.16); color: #fff; }
+#chat-mic:active { transform: scale(.92); }
+#chat-mic.rec { background: rgba(229,72,77,.85); color: #fff; }
+/* 两个键共用的线性图标（跟状态栏 .tb-ico 同一套描边参数）。 */
+#talk-wrap .tw-ico {
+  width: 16px; height: 16px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ── 右键菜单（2026-11-09：旧静态 #menu 已删除，统一由 pet.js 画 #pet-ctxmenu）── */
+
+/* ══ ⭐ P4 HTML 玻璃右键菜单（2026-11-09）══
+   页面自己画，不再用 Win32 原生菜单。圆角 14px、背景模糊 18px、细高光边框、
+   图标 + 文字 + 分组分隔线。菜单由 pet.js 动态创建（#pet-ctxmenu），
+   index.html 不新增节点。默认 opacity:0 / visibility:hidden，加 .open 才显示。
+
+   🔴🔴 2026-11-10 主人：「右键菜单的阴影，太丑了，重新设计」+「二级菜单
+   是需要点击才出现，而且把本来的面板撑大了，不好看，重新设计」
+
+   ## 阴影为什么丑（这不是"再调调数值"能解决的）
+     旧版：`0 18px 50px rgba(0,0,0,.58)` —— 单层、超大扩散、超高透明度。
+     这种阴影在深色桌面上会变成**一圈黑雾**，边缘又硬又脏，像贴了张黑纸。
+     真实世界的阴影是**多层叠加**的：贴地处很窄很实、越远越淡越散。
+   ## 新阴影 = 5 层
+     0 0 0 1px   极细描边：定义边界（不然深色背景上菜单会"融"进去）
+     0 2px 4px   .16  贴地：让她看起来"压在桌面上"
+     0 8px 16px  .18  中景
+     0 20px 36px .22  远景
+     0 36px 64px .16  环境光：极淡极大，只负责"空气感"
+     每层扩散小、透明度低 ⇒ 叠起来是"浮着"，不是"一圈黑边"。
+
+   ## 二级菜单：从"内部展开"改成"侧边飞出"
+     旧版 `.ctx-sub.open { display:block }` 把二级**塞在菜单里面** ⇒ 主菜单
+     从 465px 被撑到 700+px，靠近窗口底部时还会被裁。
+     现在二级是**独立的浮层**（#pet-ctxsub），主菜单高度**恒定**。 */
+#pet-ctxmenu {
+  position: fixed; z-index: 70;
+  /* 🔴 2026-11-13：一级菜单是固定尺寸（视觉一致）：宽 242 不随内容/展开变化 */
+  width: 242px; min-width: 242px; max-width: 242px;
+  max-height: calc(100vh - 16px);
+  /* 🔴 2026-11-10 真机截图抓到：底部出现一条**横向滚动条**。
+     真因：overflow-y:auto 会同时把 overflow-x 变成 auto（CSS 规定：一个方向
+     设 auto、另一个 visible 会被算成 auto）⇒ 只要某一项的文字比盒子宽，
+     就冒出一条横向滚动条，很难看。
+     ⇒ overflow-x 明确关掉，文字交给 .ctx-item 自己收缩/省略。 */
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 7px;
+  border-radius: 14px;
+  /* 🔴🔴 2026-11-10 真机截图抓到的**可读性**问题：
+     `backdrop-filter: blur()` 在**分层透明窗**里其实模糊不到东西 ——
+     窗口外面是桌面，WebView2 拿不到那部分像素，模糊等于没做，
+     只剩下半透明 ⇒ 菜单后面是白色 DSH 页面时，白底黑字透进来，
+     菜单项（尤其"‹弹幕"那种淡色的返回行）几乎看不清。
+     ⇒ 底色从 .66 提到 .90：玻璃感靠**描边 + 内高光 + 分层柔影**撑，
+       不再指望 blur（它在这套窗口里靠不住）。
+     ⚠️ 状态栏/输入框那套 .82 的渐变没这个问题，因为它们背后永远是她/桌面，
+        不会出现"白底黑字压在下面"。菜单是浮在任意内容上的，必须自己够实。 */
+  /* 🔴 2026-11-10 像素验证：.90 时背面的黑字还能透出约 21 个灰阶（肉眼可见一层"鬼影"）。
+     菜单是**要读的**，不是装饰 ⇒ 提到 .96（透光率从 .10 降到 .04，
+     鬼影只剩 8 个灰阶，基本看不见）。
+     玻璃感靠描边 + 内高光 + 分层柔影，不靠"透"。 */
+  background: rgba(22, 25, 34, .96);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  border: 1px solid rgba(255,255,255,.20);
+  /* 🔴 2026-11-13 主人：「右键时候的菜单不要加上阴影」
+     阴影全部去掉 —— 只留 1px 内描边定义边界（深色桌面上不至于"融"进去）。
+     ⚠️ 用 inset 而不是外发光：外发光就是阴影，会超出菜单矩形、也更糊。 */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+  color: #f3f7ff;
+  font-size: 13px;
+  opacity: 0; visibility: hidden;
+  transform: translateY(-6px) scale(.97);
+  transform-origin: top left;
+  transition: opacity .15s ease, transform .15s ease;
+  pointer-events: none;
+  user-select: none;
+}
+#pet-ctxmenu.open {
+  opacity: 1; visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+#pet-ctxmenu .ctx-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px 10px; }
+#pet-ctxmenu .ctx-avatar {
+  width: 34px; height: 34px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  background: radial-gradient(circle at 35% 30%, rgba(125,211,252,.45), rgba(56,189,248,.12));
+  border: 1px solid rgba(125,211,252,.45);
+  box-shadow: 0 0 16px rgba(56,189,248,.25);
+}
+#pet-ctxmenu .ctx-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#pet-ctxmenu .ctx-name { font-size: 13.5px; font-weight: 600; letter-spacing: .04em; color: #fff; }
+#pet-ctxmenu .ctx-mood {
+  font-size: 11.5px; color: rgba(220,235,255,.72);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#pet-ctxmenu .ctx-sep {
+  height: 1px; margin: 4px 7px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent);
+  /* 🔴 2026-11-10：分隔线不能吃点击 —— 点在它上面会落到容器，看着就是"点了没反应"。 */
+  pointer-events: none;
+}
+#pet-ctxmenu .ctx-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 32px; padding: 7px 10px;
+  border: 0; border-radius: 9px; background: transparent;
+  color: #eaf2ff; font: inherit; font-size: 12.8px; text-align: left;
+  cursor: pointer;
+  transition: background .12s ease, padding-left .12s ease;
+}
+/* 🔴 2026-11-10：文字必须能收缩 —— 否则长文案把按钮顶宽 ⇒ 菜单撑宽 ⇒ 横向滚动条。
+   现在长文案用省略号收尾，菜单宽度永远由 min/max-width 决定，不随文案变。 */
+#pet-ctxmenu .ctx-item > span:last-child,
+#pet-ctxsub .ctx-item > span:last-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#pet-ctxmenu .ctx-item .ico {
+  width: 18px; text-align: center; font-size: 14px; flex: none;
+  transition: transform .12s ease;
+}
+#pet-ctxmenu .ctx-item:hover,
+#pet-ctxmenu .ctx-item:focus-visible {
+  background: rgba(255,255,255,.12);
+  outline: none;
+  padding-left: 13px;
+}
+#pet-ctxmenu .ctx-item:hover .ico,
+#pet-ctxmenu .ctx-item:focus-visible .ico { transform: translateX(2px); }
+#pet-ctxmenu .ctx-item:active { background: rgba(255,255,255,.18); }
+/* 二级菜单：⭐ 2026-11-10 改成**侧边飞出**的独立浮层（#pet-ctxsub）。
+   ## 为什么必须改（主人：「把本来的面板撑大了，不好看」）
+     旧版是 `.ctx-sub { display:none } → .open { display:block }`，
+     二级项**塞在主菜单内部**：点一下「弹幕」，主菜单从 465px 撑到 700+px。
+     后果有三个，都是真的：
+       ① 视觉上菜单"炸开"了，位置和尺寸都跳一下；
+       ② 靠近窗口底部展开时，二级项被 max-height 裁掉、点不到；
+       ③ 每次展开都要重算矩形上报宿主（撑高 ⇒ 命中区变 ⇒ 又慢又容易漏）。
+   ## 现在
+     主菜单高度**恒定**；二级是 position:fixed 的独立面板，从父项**旁边**浮出，
+     右放不下翻左、上下夹进视口。父项只留一个 `›` 箭头 + 展开态高亮。 */
+#pet-ctxmenu .ctx-item.has-sub::after {
+  content: '›'; margin-left: auto; flex: none;
+  font-size: 15px; line-height: 1; opacity: .55;
+  transition: transform .14s ease;
+}
+#pet-ctxmenu .ctx-item.has-sub.open::after { transform: rotate(90deg); opacity: .95; }
+#pet-ctxmenu .ctx-item.has-sub.open { background: rgba(255,255,255,.10); }
+/* 旧的内联 .ctx-sub 已废弃 —— 保留一条 display:none 兜住老 DOM/老缓存，
+   绝不允许它再被撑开（否则老页面会和新逻辑打架）。 */
+#pet-ctxmenu .ctx-sub { display: none !important; }
+#pet-ctxmenu .ctx-item.checked { color: #7dd3fc; }
+#pet-ctxmenu .ctx-item.checked .ico { opacity: 1; }
+
+/* ══ 二级浮层 #pet-ctxsub ══
+   跟主菜单同一套玻璃材质，但**略小一号**（宽 200 / 项高 30 / 字 12.4），
+   层次上一眼分得清"这是从那一项里长出来的"，不是另一个菜单。 */
+#pet-ctxsub {
+  position: fixed; z-index: 71;
+  /* 🔴 2026-11-13：二级菜单固定 205（表情/弹幕/人格同一尺寸，左开右开不变化） */
+  width: 205px; min-width: 205px; max-width: 205px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 12px;
+  /* 比主菜单再实一点（.97）：它是"替换主菜单"那一页，必须一眼读得清 */
+  background: rgba(24, 28, 38, .97);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  border: 1px solid rgba(255,255,255,.18);
+  /* 🔴 2026-11-13 二级菜单同样去阴影（主人：「右键时候的菜单不要加上阴影」） */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+  color: #f3f7ff; font-size: 12.6px;
+  opacity: 0; visibility: hidden;
+  transform: translateX(-5px) scale(.98);
+  transform-origin: left center;
+  transition: opacity .12s ease, transform .12s ease;
+  pointer-events: none; user-select: none;
+}
+/* 翻到左边时，从右边推出来（方向感要对：它总是"从父项那一侧长出来"） */
+#pet-ctxsub.flip-x { transform: translateX(5px) scale(.98); transform-origin: right center; }
+#pet-ctxsub.open {
+  opacity: 1; visibility: visible;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+/* 🔴 2026-11-10 真机截图抓到的**重叠**问题：
+   窗口只有 520 宽，主菜单 235 + 间距 + 浮层 205 = 446 ⇒ 主菜单贴右时两边都放不下，
+   浮层被夹回来就压在主菜单身上，两个菜单叠成一团糊。
+   ⇒ 两边都放不下时，浮层直接**占主菜单的位置**（.is-replace），
+      同时给主菜单加 .sub-open 让它淡出 —— 像"进入下一级页面"，
+      永远不会重叠，也永远在窗口内。 */
+#pet-ctxmenu.sub-open {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0) scale(.99);
+}
+/* 替换模式：不需要尖角（它不是"在旁边"，而是"换了一页"） */
+#pet-ctxsub.is-replace::before { display: none; }
+#pet-ctxsub.is-replace { transform-origin: center center; }
+/* 指向父项的小尖角（视觉上"从这里长出来的"） */
+#pet-ctxsub::before {
+  content: ''; position: absolute; top: var(--sub-arrow-y, 16px); left: -5px;
+  width: 9px; height: 9px; border-radius: 2px;
+  background: inherit; border-left: 1px solid rgba(255,255,255,.18);
+  border-bottom: 1px solid rgba(255,255,255,.18);
+  transform: rotate(45deg);
+}
+#pet-ctxsub.flip-x::before { left: auto; right: -5px; border-left: 0; border-bottom: 0;
+  border-right: 1px solid rgba(255,255,255,.18); border-top: 1px solid rgba(255,255,255,.18); }
+#pet-ctxsub .ctx-item {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; min-height: 30px; padding: 6px 9px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: rgba(236,244,255,.94); font: inherit; font-size: 12.4px; text-align: left;
+  cursor: pointer;
+  transition: background .12s ease, padding-left .12s ease;
+}
+#pet-ctxsub .ctx-item .ico { width: 16px; text-align: center; font-size: 12px; flex: none; }
+#pet-ctxsub .ctx-item:hover,
+#pet-ctxsub .ctx-item:focus-visible {
+  background: rgba(255,255,255,.12); outline: none; padding-left: 12px;
+}
+#pet-ctxsub .ctx-item:active { background: rgba(255,255,255,.18); }
+#pet-ctxsub .ctx-item.checked { color: #7dd3fc; }
+/* 返回行（只在"浮层替换主菜单"时出现）：比普通项淡一点，
+   它是导航不是动作 —— 不该跟"关掉弹幕"抢注意力。 */
+#pet-ctxsub .ctx-item.ctx-back {
+  color: rgba(200, 222, 255, .72);
+  font-size: 12px;
+  min-height: 28px;
+}
+#pet-ctxsub .ctx-item.ctx-back .ico { font-size: 15px; opacity: .8; }
+#pet-ctxsub .ctx-item.ctx-back:hover { color: #eaf2ff; }
+/* 旁边并排（非替换）时不需要返回行 —— 主菜单就在旁边，看得见也点得着 */
+#pet-ctxsub:not(.is-replace) .ctx-item.ctx-back,
+#pet-ctxsub:not(.is-replace) .ctx-back + .ctx-sep { display: none; }
+#pet-ctxsub .ctx-sep {
+  height: 1px; margin: 4px 6px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #pet-ctxmenu, #pet-ctxsub,
+  #pet-ctxmenu .ctx-item, #pet-ctxmenu .ctx-item .ico,
+  #pet-ctxsub .ctx-item, #pet-ctxmenu .ctx-item.has-sub::after { transition: none; }
+}
+
+/* ── 底部状态栏（2026-11-09 重做：玻璃胶囊 / 30px 按钮 / 3 个动作入口）──
+   只留 聊天 · 日记 · 更多。语音、弹幕、按钮条这些开关不在这里重复出现。
+   平时完全隐身；靠近她或窗口底部时淡入（JS 加 .toolbar-hot）。 */
+#toolbar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  padding: 6px 9px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(30,34,44,.84), rgba(16,18,24,.82));
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow:
+    0 12px 32px rgba(0,0,0,.38),
+    0 2px 8px rgba(0,0,0,.22),
+    inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  opacity: 0; pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity .18s ease, transform .18s cubic-bezier(.2,.8,.2,1), background .16s ease;
+  cursor: default;
+}
+#toolbar.toolbar-hot {
+  opacity: 1; pointer-events: auto;
+  transform: translateY(0);
+}
+#toolbar .tb {
+  width: 30px; height: 30px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 10px; cursor: pointer;
+  color: rgba(236,244,255,.92);
+  background: rgba(255,255,255,.06);
+  transition: background .12s ease, transform .12s ease, color .12s ease, box-shadow .12s ease;
+}
+#toolbar .tb:hover {
+  background: rgba(255,255,255,.16); color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0,0,0,.25);
+}
+#toolbar .tb:active { transform: translateY(0) scale(.94); }
+#toolbar .tb .tb-ico {
+  width: 16px; height: 16px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#toolbar .tb .tb-ico circle { fill: currentColor; stroke: none; }
+/* 语音开关：**只换形状**，颜色/底色/图标透明度一律不动。
+ *
+ * 🔴 2026-11-10 主人：「开关声音的时候，不要图标突然变透明变蓝」
+ *   上一版（我加的）是 `:not(.on) .vw{opacity:0}` + `.on{color:#7fe3ff;background:…}`：
+ *   点一下声音 ⇒ 声波整片消失（变透明）、图标变青色、底上多一块蓝底 ——
+ *   同一个按钮在两态下像两个不同的东西，还抢了工具栏的视觉重心。
+ *   ⇒ 现在：声波**永远在**（不隐藏、不变淡），开/关的区别只有一道斜杠：
+ *      开 = 没有斜杠；关 = 多一条斜杠。颜色、底色、阴影、hover 全部走 .tb 通用样式。 */
+#toolbar .tb[data-act="voice"] .vslash { opacity: 0; transition: opacity .12s ease; }
+#toolbar .tb[data-act="voice"]:not(.on) .vslash { opacity: 1; }
+/* 输入框开着时只压一点透明度，提示"她在听"；按钮条位置绝不动。 */
+body.talking #toolbar.toolbar-hot { opacity: .90; }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="deskpet.pethost" type="win32" />
+
+  <!-- ══════════════════════════════════════════════════════════════
+       ⭐⭐ DPI 感知声明（2026-10-26 加）
+
+       ## 为什么必须有这个
+         进程默认是 **DPI-unaware**：
+           · WPF 用 **DIP** 布局（Win.Left/Top 是 DIP）
+           · Win32（GetWindowRect / GetCursorPos / SetCursorPos）返回
+             **虚拟化后的物理像素**
+         ⇒ 两套坐标差一个缩放比（本机 1.8 倍）⇒
+           · 窗口被摆到屏幕**外面**（实测 x=1657 而屏幕只有 1325 宽）
+             ⇒ 看不见、也点不到
+           · 命中判定永远对不上 ⇒ 窗口永远"点击穿透"
+
+       ## 为什么必须在 manifest 里写
+         `SetProcessDPIAware()` **调用时机太晚**（WPF 初始化之后就无效了）。
+         manifest 里的 dpiAwareness 在**进程启动**时就被系统读取，
+         早于任何窗口创建 ⇒ 这才是正确的声明位置。
+
+       ## 各项含义
+         · dpiAware=true + dpiAwareness=PerMonitorV2
+           ⇒ 每显示器都按各自的缩放算，WPF 与 Win32 坐标一致
+         · dpiAware=true（老式）
+           ⇒ 给不认识 PerMonitorV2 的旧系统兜底
+         · supportedOS / activeCodePage
+           ⇒ 让 Windows 按 Win10 规则处理（否则 DPI 会被二次虚拟化）
+       ══════════════════════════════════════════════════════════════ -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2,PerMonitor</dpiAwareness>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10/11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+      <!-- Windows 8.1 -->
+      <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}" />
+      <!-- Windows 8 -->
+      <supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}" />
+      <!-- Windows 7 -->
+      <supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}" />
+    </application>
+  </compatibility>
+</assembly>

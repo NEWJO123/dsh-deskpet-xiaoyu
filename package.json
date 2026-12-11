@@ -1,0 +1,117 @@
+{
+  "name": "dsh-deskpet-xiaoyu",
+  "version": "1.0.0",
+  "description": "DSH plugin: desktop pet - topmost transparent window, catches your words (7 local intents + optional model), watches what you are doing, lip-synced voice, danmaku, diary, 5 MBTI personas plus a custom persona. Standalone; optionally links to a state source.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "desktop-pet",
+    "deskpet"
+  ],
+  "scripts": {
+    "check": "node selfcheck.mjs",
+    "panel": "node tools/panel-render-check.mjs",
+    "build-pet": "python tools/pet-build.py",
+    "build-host": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/pet-host/build-host.ps1",
+    "test:tts": "node tools/pet-tts-test.mjs",
+    "test:danmaku": "node tools/pet-danmaku-test.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "personas",
+    "assets/pet/sprite",
+    "adapters",
+    "selfcheck.mjs",
+    "README.md",
+    "CHANGELOG.md",
+    "THIRD-PARTY-NOTICES.md",
+    "V2-真视觉与感知.md",
+    "LICENSE",
+    "tools/pet-page/cdp-action.cjs",
+    "tools/pet-page/cdp-chat.cjs",
+    "tools/pet-page/cdp-diag.cjs",
+    "tools/pet-page/cdp-rig.cjs",
+    "tools/pet-page/cdp-state.cjs",
+    "tools/pet-page/cdp-verify.cjs",
+    "tools/pet-page/danmaku-fit.js",
+    "tools/pet-page/danmaku.html",
+    "tools/pet-page/diary.html",
+    "tools/pet-page/engine",
+    "tools/pet-page/index.html",
+    "tools/pet-page/marker.html",
+    "tools/pet-page/pet.css",
+    "tools/pet-page/pet.js",
+    "tools/pet-page/studio.html",
+    "tools/pet-page/studio.js",
+    "tools/pet-page/studio.css",
+    "tools/pet-page/whale.css",
+    "tools/pet-page/whale.html",
+    "tools/pet-page/whale.js",
+    "tools/pet-*.mjs",
+    "tools/pet-*.ps1",
+    "tools/pet-*.py",
+    "tools/pet-host/PetHost.cs",
+    "tools/pet-host/PetPerformer.cs",
+    "tools/pet-host/PetPerformerMain.cs",
+    "tools/pet-host/build-host.ps1",
+    "tools/pet-host/build-performer.ps1",
+    "tools/pet-host/launch.cmd",
+    "tools/pet-host/app.manifest",
+    "tools/agent-desktop/agent-desktop-win32-x64.exe",
+    "tools/agent-desktop/LICENSE",
+    "tools/hud-read.ps1",
+    "tools/hud-read-test.ps1",
+    "tools/ps-parse-check.ps1",
+    "tools/board-scan.ps1",
+    "tools/board-scan-test.ps1",
+    "tools/panel-render-check.mjs",
+    "tools/release-audit.mjs",
+    "tools/voice-transcribe.py"
+  ],
+  "engines": {
+    "dsh": ">=0.1.7-rc.1",
+    "node": ">=22"
+  },
+  "os": [
+    "win32"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  }
+}

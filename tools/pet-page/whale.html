@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deskpet-whale</title>
+<link rel="stylesheet" href="whale.css">
+</head>
+<body>
+  <!-- 鲸鱼虚拟指针层：和 danmaku 同款的全屏透明覆盖窗。
+       Win32 层已做 NCHITTEST 全穿透 ⇒ 这里不写任何鼠标事件、不设 cursor，
+       接了也永远收不到，只会误导后来的人。 -->
+  <div id="whale-root">
+    <div id="whale-stage">
+      <!-- 特效层：水泡 / 啄击涟漪，动态节点只进这一层，方便整体压层级 -->
+      <div id="fx"></div>
+      <div id="whale" aria-hidden="true">
+        <svg width="60" height="36" viewBox="0 0 120 72" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="小小鱼">
+          <defs>
+            <!-- DeepSeek 蓝：上主色下浅色，Q 版身体才不闷成一坨 -->
+            <linearGradient id="whale-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4D6BFE"/>
+              <stop offset="1" stop-color="#7C97FF"/>
+            </linearGradient>
+          </defs>
+          <!-- 尾巴单独一组：whale.js 每帧写 rotate(角度 28 41) 摆尾，支点别挪 -->
+          <g class="whale-tail">
+            <path d="M 31 41 C 22 36 12 27 5 17 C 12 27 16 33 16 40 C 16 47 12 53 5 62 C 13 53 23 46 31 44 Z" fill="url(#whale-grad)"/>
+          </g>
+          <!-- 身体：圆润 Q 版侧视，头朝右；画在尾巴后面，正好把尾根接口盖住 -->
+          <path d="M 12 42 C 12 24 32 12 60 12 C 90 12 112 24 112 38 C 112 53 92 63 62 63 C 34 63 12 56 12 42 Z" fill="url(#whale-grad)"/>
+          <!-- 腹部浅色：贴着下缘走，出界 1px 都会露在身体外面 -->
+          <path d="M 20 50 C 36 60 82 61 107 45 C 100 56 82 62 61 62 C 42 61 27 57 20 50 Z" fill="#EAF1FF" opacity="0.9"/>
+          <!-- 侧鳍：比身体深一档，不然会糊进渐变里看不见 -->
+          <path d="M 50 48 C 44 53 44 59 50 60 C 57 61 62 55 59 49 C 57 45 53 45 50 48 Z" fill="#3D5BEE"/>
+          <!-- 眼睛：黑亮 + 白高光，高光偏上左才有神 -->
+          <circle cx="92" cy="31" r="4.6" fill="#18243F"/>
+          <circle cx="93.6" cy="29.4" r="1.6" fill="#FFFFFF"/>
+          <!-- 嘴：微笑弧线，终点逼近嘴尖参考点 -->
+          <path d="M 97 41 Q 103 46 109 41" fill="none" stroke="#243B8F" stroke-width="2" stroke-linecap="round"/>
+          <!-- 头顶小水花 -->
+          <g class="whale-splash" fill="#9DB4FF">
+            <circle cx="76" cy="6" r="2.6"/>
+            <circle cx="83" cy="9" r="1.7"/>
+          </g>
+          <!-- 啄击参考点（嘴尖）：whale.js 的 BEAK_DX/DY 按 (113,38) 算的，动它必须同步 -->
+          <circle class="whale-beak" cx="113" cy="38" r="1" fill="none" stroke="none"/>
+        </svg>
+      </div>
+      <!-- 文字/glyph 气泡：必须是 #whale 的兄弟节点 ——
+           塞进 #whale 里会被整体 scaleX 翻转连字一起镜像 -->
+      <div id="bubble"></div>
+      <div id="hint-dots" aria-hidden="true">…</div>
+    </div>
+  </div>
+<script src="whale.js?v=13"></script>
+</body>
+</html>

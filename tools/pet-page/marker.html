@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>deskpet-marker</title>
+<!-- 棋局标记层：只画一个红色圆圈 + 理由小签。全页透明、全点击穿透（宿主 NCHITTEST）。
+     什么都不标的时候这一层就是空的 —— 空层不产生任何视觉与交互。 -->
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; width: 100%; height: 100%; }
+  #ring {
+    position: absolute; display: none;
+    border: 4px solid #ff3b3b; border-radius: 50%;
+    box-shadow: 0 0 14px rgba(255, 59, 59, .85), inset 0 0 10px rgba(255, 59, 59, .45);
+    animation: mpulse 1.2s ease-in-out infinite;
+  }
+  @keyframes mpulse {
+    0%, 100% { transform: scale(1); opacity: .95; }
+    50% { transform: scale(1.16); opacity: .55; }
+  }
+  #why {
+    position: absolute; display: none;
+    background: rgba(0, 0, 0, .74); color: #ffd9d9;
+    font: 12px/18px "Microsoft YaHei", sans-serif;
+    padding: 4px 9px; border-radius: 6px; white-space: nowrap;
+    border: 1px solid rgba(255, 90, 90, .5);
+  }
+</style>
+</head>
+<body>
+<div id="ring"></div>
+<div id="why"></div>
+<script>
+(function () {
+  'use strict'
+  var ring = document.getElementById('ring')
+  var why = document.getElementById('why')
+  if (!ring || !why) return
+  // 宿主推来的 x/y 已是窗口 CSS 坐标（DPI 换算归宿主——它有 CompositionTarget）
+  window.__markerSet = function (jsonText) {
+    try {
+      var m = JSON.parse(jsonText)
+      if (!m || !m.on) { ring.style.display = 'none'; why.style.display = 'none'; return }
+      var r = Math.max(8, Number(m.r) || 16)
+      ring.style.width = ring.style.height = (r * 2) + 'px'
+      ring.style.left = ((Number(m.x) || 0) - r) + 'px'
+      ring.style.top = ((Number(m.y) || 0) - r) + 'px'
+      ring.style.display = 'block'
+      var rs = String(m.reason || '').slice(0, 40)
+      if (rs) {
+        why.textContent = rs
+        why.style.display = 'block'
+        why.style.left = ((Number(m.x) || 0) + r + 8) + 'px'
+        why.style.top = ((Number(m.y) || 0) - 12) + 'px'
+      } else why.style.display = 'none'
+    } catch (e) { /* 坏 JSON 就保持原样，绝不能因为标记挂掉影响整层 */ }
+  }
+  try {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage('marker-ready:' + window.innerWidth + 'x' + window.innerHeight)
+    }
+  } catch (e) { }
+})()
+</script>
+</body>
+</html>
