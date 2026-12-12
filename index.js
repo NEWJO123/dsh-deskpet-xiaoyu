@@ -188,7 +188,7 @@ import { createGameCapture } from './lib/pet-game-capture.mjs?v=1'
 import { createGameFast } from './lib/pet-game-fast.mjs?v=1'
 import { createLaunchCueStore, buildLaunchBurst } from './lib/pet-game-launch.mjs?v=4'
 /* ⭐⭐ 2026-11-03 电影专区（陪看）：认片 / 抽帧索引（本地算，0 token）/ 提前知道 / 陪看互动 / 观影记忆 */
-import { createMovieHub } from './lib/pet-movie.mjs?v=108'
+import { createMovieHub } from './lib/pet-movie.mjs?v=109'
 import { captureBurstFrames, captureWindowFrames } from './lib/pet-movie-capture.mjs?v=6'
 import { createWindowWatcher } from './lib/pet-window-watch.mjs?v=4'
 import { createWebSearch } from './lib/pet-websearch.mjs?v=12'
@@ -5439,6 +5439,9 @@ export function apply(ctx, config) {
   const gameSessionStarts = new Map()
   /** ⭐ 2026-11-03 电影专区（陪看）：抽帧索引 + 提前知道 + 陪看互动 */
   let movieHub = null
+  /* 电影后台只在桌宠可见时跑；退出/隐藏 → stopMovieBackground()，叫她回来 → start。 */
+  let movieBackgroundOn = false
+  const movieBackgroundVisible = () => Boolean(cfg.petOn) && !existsSync(hideFile)
   /* 窗口 watcher 的只读状态（/pet/activity/state 排障用，避免 TDZ）。 */
   let windowWatchState = null
   /* 电影智能弹幕自动打开全屏层时记住原模式；离开视频必须还回去，
@@ -5776,7 +5779,7 @@ export function apply(ctx, config) {
    *  ⚠️ 页面不再直接念 activity_state.text；这一条是活动说话的唯一入口。 */
   const activitySpeechTimer = setInterval(() => {
     try {
-      if (!cfg.petOn) return
+      if (!movieBackgroundVisible()) return
       const a = activityTracker ? activityTracker.state() : null
       if (!a || a.kind === 'away' || a.kind === 'idle') return
       speakActivity(a)
@@ -6204,6 +6207,7 @@ export function apply(ctx, config) {
      *   idleMs/input/url/media 都在这里，不另起 PowerShell。 */
     onStatus: (evt) => {
       try {
+        if (!movieBackgroundVisible()) return
         /* 🔴🔴 2026-11-11：桌宠自己的窗口不是“主人正在用的应用”。
          *   以前点她一下，activityTracker 就把 pethost/deskpet-webview 当成前台，
          *   进而判成 other/idle，看屏节奏从 30 秒掉到 180 秒甚至直接不看。
@@ -6225,22 +6229,14 @@ export function apply(ctx, config) {
         try { movieHub.onWindowStatus?.(sample) } catch (e) { log('[movie] 心跳认片触发失败：' + String(e?.message || e)) }
       } catch (e) { log('[activity] 状态样本处理失败：' + String(e?.message || e)) }
     },
-    onEvent: (evt) => { try { movieHub.onWindowEvent(evt) } catch (e) { log('[movie] 窗口事件处理失败：' + String(e?.message || e)) } },
+    onEvent: (evt) => { try { if (!movieBackgroundVisible()) return; movieHub.onWindowEvent(evt) } catch (e) { log('[movie] 窗口事件处理失败：' + String(e?.message || e)) } },
     /* UIA 读到的播放器时间：只更新进度，不触发认片/读地址栏。 */
-    onPlayerTime: (p) => { try { movieHub.onPlayerTime(p) } catch (e) { log('[movie] 播放器时间更新失败：' + String(e?.message || e)) } },
-    onSmtc: (s) => { try { movieHub.onSmtc(s) } catch (e) { log('[movie] 媒体会话更新失败：' + String(e?.message || e)) } },
-    onVideo: (v) => { try { movieHub.onVideoRect(v) } catch (e) { log('[movie] 视频矩形更新失败：' + String(e?.message || e)) } },
+    onPlayerTime: (p) => { try { if (!movieBackgroundVisible()) return; movieHub.onPlayerTime(p) } catch (e) { log('[movie] 播放器时间更新失败：' + String(e?.message || e)) } },
+    onSmtc: (s) => { try { if (!movieBackgroundVisible()) return; movieHub.onSmtc(s) } catch (e) { log('[movie] 媒体会话更新失败：' + String(e?.message || e)) } },
+    onVideo: (v) => { try { if (!movieBackgroundVisible()) return; movieHub.onVideoRect(v) } catch (e) { log('[movie] 视频矩形更新失败：' + String(e?.message || e)) } },
   })
-  movieWindowWatch.start()
-  /* 🔴🔴 2026-11-22 主人：「点开视频你让等 20 几秒？」
-   *   30 秒定时器的**第一次要等 30 秒**才跑 ⇒ 插件刚启动/刚重载时，
-   *   主人已经点开视频了，我们却要等半分钟才认片。
-   *   ⇒ 启动 1.2 秒后先立刻认一次（窗口监听也差不多这时候出第一条心跳）。 */
-  try {
-    setTimeout(() => {
-      try { movieHub.tick().catch((e) => log('[movie] 启动认片失败：' + String(e?.message || e))) } catch (e) { log('[movie] 启动认片失败：' + String(e?.message || e)) }
-    }, 1200)
-  } catch { }
+  /* 窗口监听和电影定时器由 startMovieBackground() 管理：
+   * 桌宠退出/隐藏时 stop，叫她回来/显示时 start。 */
   /* ⭐ 2026-11-08 P3：启动清一次历史遗留的旧片索引（之后每次写索引会自己清）。 */
   try { movieHub.pruneIndexFiles?.() } catch { }
   windowWatchState = () => { try { return movieWindowWatch.state() } catch { return null } }
@@ -6381,26 +6377,60 @@ export function apply(ctx, config) {
    *   close() 内部还会先把攒着的 lastUsedAt 刷盘（见 pet-memory-vault 的 touch）。 */
   ctx.effect?.(() => () => { try { vault.close() } catch { } }, 'deskpet: memory vault close')
   ctx.effect?.(() => () => { try { emotion.close() } catch { } }, 'deskpet: emotion close')
-  /* 电影的一拍：默认 30 秒一次（只读窗口 + 查索引，0 token；看图由主人手动/开关触发） */
-  const movieTimer = setInterval(() => {
-    try { movieHub.tick().catch((e) => log('[movie] tick 异常：' + String(e?.message || e))) } catch (e) { log('[movie] tick 异常：' + String(e?.message || e)) }
-  }, 30_000)
-  ctx.effect?.(() => () => clearInterval(movieTimer), 'deskpet: movie tick')
-  /* 智能弹幕专用拍：只看事件/编排，不读地址栏、不自动认片；2 秒一拍。 */
-  const movieSmartTimer = setInterval(() => {
+  /* 电影后台生命周期：桌宠可见时才跑；退出/隐藏由 keeper 调 syncMovieBackground() 收掉。
+   * 这里的“可见”同时看 petOn 和 hide 文件，避免“去休息”后后台还在认片。 */
+  let movieTimer = null
+  let movieSmartTimer = null
+  let moviePerformanceTimer = null
+  const startMovieBackground = () => {
+    if (movieBackgroundOn || !movieBackgroundVisible()) return
+    movieBackgroundOn = true
+    try { movieHub.setBackgroundActive?.(true) } catch { }
+    try { movieWindowWatch.start() } catch { }
+    /* 电影的一拍：默认 30 秒一次（只读窗口 + 查索引，0 token；看图由主人手动/开关触发） */
+    movieTimer = setInterval(() => {
+      if (!movieBackgroundOn) return
+      try { movieHub.tick().catch((e) => log('[movie] tick 异常：' + String(e?.message || e))) } catch (e) { log('[movie] tick 异常：' + String(e?.message || e)) }
+    }, 30_000)
+    /* 智能弹幕专用拍：只看事件/编排，不读地址栏、不自动认片；2 秒一拍。 */
+    movieSmartTimer = setInterval(() => {
+      if (!movieBackgroundOn) return
+      try {
+        const r = movieHub.smartTick()
+        if (r && typeof r.catch === 'function') r.catch((e) => log('[movie] smartTick 异常：' + String(e?.message || e)))
+      } catch (e) { log('[movie] smartTick 异常：' + String(e?.message || e)) }
+    }, 2_000)
+    /* 活人表演层的发送快拍：🔴 2026-11-12 600ms → 60ms。
+     *   原来 600ms 才发 1 条 ⇒ 物理上限 1.67 条/秒，改再多参数也到不了"十几条"。
+     *   现在每 60ms 取一条，实际节奏由 lineGapMs（shield 60ms / high 90ms）控制。 */
+    moviePerformanceTimer = setInterval(() => {
+      if (!movieBackgroundOn) return
+      try { movieHub.pumpPerformance() } catch (e) { log('[movie] 表演泵异常：' + String(e?.message || e)) }
+    }, 60)
+    /* 启动 1.2 秒后先立刻认一次（窗口监听也差不多这时候出第一条心跳）。 */
     try {
-      const r = movieHub.smartTick()
-      if (r && typeof r.catch === 'function') r.catch((e) => log('[movie] smartTick 异常：' + String(e?.message || e)))
-    } catch (e) { log('[movie] smartTick 异常：' + String(e?.message || e)) }
-  }, 2_000)
-  ctx.effect?.(() => () => clearInterval(movieSmartTimer), 'deskpet: movie smart tick')
-  /* 活人表演层的发送快拍：🔴 2026-11-12 600ms → 60ms。
-   *   原来 600ms 才发 1 条 ⇒ 物理上限 1.67 条/秒，改再多参数也到不了"十几条"。
-   *   现在每 60ms 取一条，实际节奏由 lineGapMs（shield 60ms / high 90ms）控制。 */
-  const moviePerformanceTimer = setInterval(() => {
-    try { movieHub.pumpPerformance() } catch (e) { log('[movie] 表演泵异常：' + String(e?.message || e)) }
-  }, 60)
-  ctx.effect?.(() => () => clearInterval(moviePerformanceTimer), 'deskpet: movie performance pump')
+      setTimeout(() => {
+        if (!movieBackgroundOn || !movieBackgroundVisible()) return
+        try { movieHub.tick().catch((e) => log('[movie] 启动认片失败：' + String(e?.message || e))) } catch (e) { log('[movie] 启动认片失败：' + String(e?.message || e)) }
+      }, 1200)
+    } catch { }
+  }
+  const stopMovieBackground = () => {
+    movieBackgroundOn = false
+    try { movieWindowWatch.stop() } catch { }
+    try { if (movieTimer) clearInterval(movieTimer) } catch { }
+    try { if (movieSmartTimer) clearInterval(movieSmartTimer) } catch { }
+    try { if (moviePerformanceTimer) clearInterval(moviePerformanceTimer) } catch { }
+    movieTimer = null
+    movieSmartTimer = null
+    moviePerformanceTimer = null
+    try { movieHub.setBackgroundActive?.(false) } catch { }
+  }
+  const syncMovieBackground = () => {
+    if (movieBackgroundVisible()) startMovieBackground()
+    else stopMovieBackground()
+  }
+  ctx.effect?.(() => () => stopMovieBackground(), 'deskpet: movie background lifecycle')
 
   /* ⭐ 2026-11-03：脱口秀（只读刷B站/刷抖音报告 → 生成段子 → 走同一 SpeechQueue）。
    *  ⭐ 2026-11-08 整改：传**人格对象**（不是名字串）—— 单口风格靠
@@ -6799,6 +6829,9 @@ export function apply(ctx, config) {
   const keeperTick = () => {
     try {
       applyPetCmd()
+      /* 桌宠可见性变化（退出/隐藏/叫她回来）：同步电影后台生命周期。
+       * 面板/窗口指令保存后会立刻调 keeperTick；普通情况 10 秒兜底。 */
+      try { syncMovieBackground() } catch (e) { log('[movie] 后台生命周期同步失败：' + String(e?.message || e)) }
       /* 🔴🔴 2026-11-20 主人：「还有问题就是这两天日记怎么是空的？」
        *
        * ## 真因（不是"没素材"，是**根本没人按时叫她写**）

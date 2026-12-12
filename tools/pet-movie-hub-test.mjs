@@ -106,6 +106,27 @@ try {
     check(hub._S.bridge && hub._S.bridge.ok === true && Number(hub._S.bridge.at) > 0, '浏览器桥：探测结果写回状态')
   }
 
+  /* ── 1a. 桌宠退出/隐藏：电影后台自动流水线必须停 ── */
+  {
+    const hub = makeHub()
+    const off = hub.setBackgroundActive(false)
+    check(off.ok === true && off.active === false, '退出桌宠：电影后台可暂停')
+    check(hub.state().runtime.backgroundActive === false, 'state 里能看到电影后台已暂停')
+    const t = await hub.tick({ fg: { title: '【测试】_哔哩哔哩_bilibili', proc: 'chrome' }, tops: [] })
+    check(t.skipped === 'pet-off', '退出后 tick 不再认片')
+    const w = hub.onWindowStatus({ fg: { title: '【测试】_哔哩哔哩_bilibili', proc: 'chrome' }, tops: [] })
+    check(w.skipped === 'pet-off', '退出后窗口心跳不再触发认片')
+    const s = await hub.smartTick()
+    check(s.skipped === 'pet-off', '退出后智能弹幕拍也停')
+    check(hub.pumpPerformance() === null, '退出后表演泵也停')
+    const manual = hub.create('手动测试片')
+    check(manual.ok === true && manual.profile, '暂停后台不影响手动建档')
+    const on = hub.setBackgroundActive(true)
+    check(on.ok === true && on.active === true, '叫她回来：电影后台可恢复')
+    const resumed = await hub.tick({ fg: { title: '【测试】_哔哩哔哩_bilibili', proc: 'chrome' }, tops: [] })
+    check(resumed && resumed.skipped !== 'pet-off', '恢复后 tick 不再被暂停')
+  }
+
   /* ── 1b. 其它视频网站：没有预览图，建 live 索引 ── */
   {
     const hub = makeHub()

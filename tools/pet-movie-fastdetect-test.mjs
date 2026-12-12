@@ -61,7 +61,7 @@ try {
   /* 静态闸：index.js 的窗口心跳真的接上了，否则前面只是单测假路径。 */
   const idx = readFileSync(join(root, 'index.js'), 'utf8')
   check(/movieHub\.onWindowStatus\?\.\(sample\)/.test(idx), 'index.js 窗口心跳已接 movieHub.onWindowStatus')
-  check(/const movieTimer = setInterval\([\s\S]{0,300}?30_000/.test(idx), '30 秒兜底拍仍保留')
+  check(/movieTimer = setInterval\([\s\S]{0,300}?30_000/.test(idx), '30 秒兜底拍仍保留')
   await sleep(20)
 } catch (e) {
   console.log('  ❌ 异常：' + String(e?.stack || e))
