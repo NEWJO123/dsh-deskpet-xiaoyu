@@ -1,6 +1,6 @@
 {
   "name": "dsh-deskpet-xiaoyu",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "DSH plugin: desktop pet - topmost transparent window, catches your words (7 local intents + optional model), watches what you are doing, lip-synced voice, danmaku, diary, 5 MBTI personas plus a custom persona. Standalone; optionally links to a state source.",
   "keywords": [
     "dsh",
@@ -81,7 +81,7 @@
     "tools/voice-transcribe.py"
   ],
   "engines": {
-    "dsh": ">=0.1.7-rc.1",
+    "dsh": ">=0.2.3",
     "node": ">=22"
   },
   "os": [

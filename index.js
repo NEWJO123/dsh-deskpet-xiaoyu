@@ -129,6 +129,7 @@ import { createPerceiver } from './lib/pet-perceive.mjs?v=17'
  *    L2 适配器契约（一个场景一个文件，新增场景不改核心）
  *    L5 出口仲裁（所有"她要说话"走一个门，按优先级决定弹幕还是气泡） */
 import { createSceneResolver } from './lib/scene.mjs?v=8'
+import { requestAuthPolicy, requestRejectionStatus } from './lib/pet-http-trust.mjs?v=1'
 /* ⭐ 2026-11-07 轻量活动理解：复用窗口 watcher 的 700ms 心跳 + 输入空闲 +
  *   浏览器地址栏 + 媒体标题，规则优先（0 token）地判断主人在干嘛。 */
 import { createActivityTracker } from './lib/pet-activity.mjs?v=6'
@@ -10911,8 +10912,22 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'prefix',
       path: '/api/deskpet',
+      /* 浏览器请求走宿主 required 准入；PetHost 无 Origin 的本地代理走
+       * anonymous + pet-http-trust 的 loopback/同源结构闸。 */
+      auth: requestAuthPolicy,
       handler: async (req, res) => {
-        try { await handle(req, res, new URL(req.url, 'http://127.0.0.1')) } catch (e) {
+        try {
+          /* 先过 DSH 宿主准入：长前缀路由可能绕过内核的 /api 检查。
+           * connection 在 mount 后异步发布，所以按请求现取；旧宿主没有
+           * connection 时由 pet-http-trust 的 loopback 结构闸兜底。 */
+          const connection = (() => { try { return ctx.get?.('connection') } catch { return undefined } })()
+          const rejection = requestRejectionStatus(req, connection)
+          if (rejection) {
+            sendJson(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+          await handle(req, res, new URL(req.url, 'http://127.0.0.1'))
+        } catch (e) {
           log(`路由出错（已兜住）：${e?.message ?? e}`)
           try { sendJson(res, 200, { ok: false, error: e?.message ?? String(e) }) } catch { /* 头都发出去了 */ }
         }

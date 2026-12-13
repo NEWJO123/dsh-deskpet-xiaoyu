@@ -1,5 +1,13 @@
 # 变更记录
 
+## 1.0.2 — 2026-12-13
+
+### 安全：/api/deskpet 接入 DSH 宿主准入
+
+- **修复**：`/api/deskpet/*` 路由入口接入 `connection.requestRejection()` / `connection.admit()`，不再绕过 DSH 的 Host/Origin 与浏览器登录检查。
+- **兼容**：DSH `engines` 提升到 `>=0.2.3`；旧宿主没有 `connection` 时保留 loopback/同源结构检查作为回退。
+- **保留**：插件自己的 `isTrustedLocalRequest()` 仍作为第二道 Origin 防线。
+
 ## 1.0.1 — 2026-12-12
 
 ### 移除「自动关闭站点弹幕」
