@@ -55,8 +55,11 @@ import {
   ASK_ACTIONS, PET_OWN_TOOLS, looksLikeChore, secretPathOf,
 } from './lib/pet-agent.mjs?v=20'
 import { pickExecutor } from './lib/pet-dispatch.mjs'
-/* ⭐ 桌宠形象库（2026-11-05）：自己解 zip，不引新依赖；导入包住状态目录 skins/。 */
-import { createSkins, BUILTIN_ID, PERSONAS, SKIN_ACTION_IDS } from './lib/pet-skin.mjs?v=12'
+/* ⭐ 桌宠形象库（2026-11-05）：自己解 zip，不引新依赖；导入包住状态目录 skins/。
+ *   2026-12-15（v13）：补打包侧 —— packSkin / exportSkin / inspectPackage / zipEntries。 */
+import { createSkins, BUILTIN_ID, PERSONAS, SKIN_ACTION_IDS } from './lib/pet-skin.mjs?v=13'
+/* ⭐ 创意工坊（2026-12-15）：索引 / 缓存 / 安装校验 / 导出，逻辑全在 lib 里。 */
+import { createWorkshop, DEFAULT_INDEX_URL } from './lib/pet-workshop.mjs?v=1'
 /* ⭐ 语音档案库：只管档案存储与 /pet/tts 参数翻译；合成仍走 lib/pet-tts.mjs。 */
 import { createVoiceProfiles } from './lib/pet-voice.mjs?v=7'
 /* ⭐ Pet Studio：表情库 / rig 设置的存储、校验、导入导出。 */
@@ -1505,6 +1508,21 @@ export function apply(ctx, config) {
   const voices = createVoiceProfiles({ stateDir, log, catalog: CN_VOICES })
   const studio = createStudio({ stateDir, skins, log })
   const cast = createCast({ stateDir, skins, voices, log })
+  /* ⭐ 2026-12-15 创意工坊：索引 + 安装 + 导出。
+   *   · 索引默认读仓库 raw（workshop/index.json），可用环境变量覆盖 ——
+   *     自建镜像或离线测试时不用改代码。
+   *   · currentVersion 从本插件 package.json 读，用来比 minPluginVersion。 */
+  const workshop = createWorkshop({
+    stateDir,
+    pluginDir,
+    skins,
+    currentVersion: (() => {
+      try { return String(JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')).version || '0.0.0') }
+      catch { return '0.0.0' }
+    })(),
+    indexUrl: String(process.env.DSH_DESKPET_WORKSHOP_INDEX || '').trim() || DEFAULT_INDEX_URL,
+    log,
+  })
   /* ⭐ 2026-11-07：设置页只保留脱口秀 ⇒ 旧的双口配置在启动时静默迁到 solo；
    *   旧数据仍留在文件里，不删。第二只桌宠退回“仅表演”默认（solo 下不会出现）。 */
   try {
@@ -7468,6 +7486,72 @@ export function apply(ctx, config) {
     return false
   }
 
+  /* ── 创意工坊路由（2026-12-15）────────────────────────────────────
+   *  这里只做「转发 + 闸」：索引/缓存/安装/导出全在 lib/pet-workshop.mjs。
+   *  🔴 三道闸：
+   *    ① 宿主准入：由外层 /api/deskpet 路由的 requestRejectionStatus 统一做；
+   *    ② 同源闸：install / export / refresh 是写操作或吐本地素材，
+   *       一律过 isTrustedLocalRequest（防任意网页拉走本地 PSD）；
+   *    ③ 这里的每个接口都 try/catch —— 抛出会带崩宿主进程。
+   */
+  const handleWorkshopRoutes = async (req, res, path) => {
+    const base = '/api/deskpet/pet/workshop/'
+    if (req.method === 'GET' && path === base + 'status') {
+      try { return sendJson(res, 200, workshop.status()) }
+      catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'GET' && path === base + 'list') {
+      try {
+        const u = new URL(req.url, 'http://x')
+        const r = await workshop.list({
+          q: u.searchParams.get('q') || '',
+          tag: u.searchParams.get('tag') || '',
+          sort: u.searchParams.get('sort') === 'name' ? 'name' : 'newest',
+          force: u.searchParams.get('force') === '1',
+        })
+        return sendJson(res, 200, r)
+      } catch (e) {
+        /* 列表失败也要给面板一个能显示的形状（items 空 + 人话原因）。 */
+        return sendJson(res, 200, { ok: false, items: [], total: 0, error: String(e?.message ?? e) })
+      }
+    }
+    if (req.method === 'POST' && path === base + 'install') {
+      if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
+      try {
+        const b = await readBody(req)
+        const r = await workshop.install(String(b?.id || ''), {
+          force: b?.force === true,
+          setCurrent: b?.setCurrent === true,
+        })
+        try { writeWinState() } catch { /* 状态写失败不影响安装结果 */ }
+        return sendJson(res, 200, { ...r, skins: skins.list() })
+      } catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'GET' && path === base + 'export') {
+      if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
+      try {
+        const u = new URL(req.url, 'http://x')
+        const r = workshop.exportSkin(u.searchParams.get('id') || '')
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': String(r.bytes),
+          /* id/version 已被形象库校验过（小写字母数字-_ 和数字段），这里再兜一次。 */
+          'content-disposition': 'attachment; filename="' + String(r.filename).replace(/[^0-9A-Za-z._-]/g, '_') + '"',
+          'x-dshpet-sha256': r.sha256,
+          'cache-control': 'no-store',
+        })
+        res.end(r.buf)
+        return true
+      } catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'POST' && path === base + 'refresh') {
+      if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
+      try { return sendJson(res, 200, await workshop.refresh()) }
+      catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    return false
+  }
+
   /* ── Pet Studio 路由（2026-11-08 从 handle() 拆出；行为一字未改） ── */
   const handleStudioRoutes = async (req, res, path) => {
     /* ── Pet Studio：表情设计台（设置存取 + 静态页）──
@@ -10705,6 +10789,9 @@ export function apply(ctx, config) {
     }
 
     if (path.startsWith('/api/deskpet/pet/skin/')) { if (await handleSkinRoutes(req, res, path) !== false) return }
+
+    /* ⭐ 2026-12-15 创意工坊（放独立前缀，绝不跟 skin 路由混）。 */
+    if (path.startsWith('/api/deskpet/pet/workshop/')) { if (await handleWorkshopRoutes(req, res, path) !== false) return }
 
     if (path.startsWith('/api/deskpet/pet/voice/profiles') || path === '/api/deskpet/pet/voice/preview/stop') { if (await handleVoiceProfileRoutes(req, res, path) !== false) return }
 
