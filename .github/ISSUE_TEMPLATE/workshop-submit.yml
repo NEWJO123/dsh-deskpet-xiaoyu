@@ -1,0 +1,92 @@
+name: 创意工坊投稿 / Workshop submission
+description: 把你的 .dshpet 形象投到桌宠创意工坊（人工审核后上架）
+labels: ["workshop"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        投稿前请确认三件事：
+        1. 你**拥有这套素材的发布权**（自己画的、或者拿到作者明确授权）；
+        2. 里面没有露点、血腥、真人隐私照之类的内容；
+        3. `.dshpet` 是你自己从「设置 → 桌宠小鱼 → 桌宠形象 → 导出成 .dshpet」导出来的。
+
+        把 `.dshpet` **拖进本 Issue 的评论框**即可上传（GitHub 会给你一个附件链接）。
+
+  - type: input
+    id: skin-name
+    attributes:
+      label: 形象名称
+      placeholder: 春日小鱼
+    validations:
+      required: true
+
+  - type: input
+    id: skin-id
+    attributes:
+      label: 形象 id
+      description: 导出时的内部 id（小写字母/数字/_/-），在导出文件名里能看到
+      placeholder: spring-xiaoyu
+    validations:
+      required: true
+
+  - type: input
+    id: skin-version
+    attributes:
+      label: 版本
+      placeholder: 1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: author
+    attributes:
+      label: 作者（显示名）
+      placeholder: 阿岚
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 简介
+      description: 说清这套形象是什么、做了什么动作/表情，最多 500 字
+      placeholder: 一套软软的春日配色，眨眼和摸头动作都重新画过。
+    validations:
+      required: true
+
+  - type: input
+    id: tags
+    attributes:
+      label: 标签
+      description: 最多 5 个，用顿号或逗号分开
+      placeholder: 治愈、原创、国风
+    validations:
+      required: true
+
+  - type: dropdown
+    id: license
+    attributes:
+      label: 许可协议
+      options:
+        - CC-BY-4.0（署名即可用）
+        - CC-BY-NC-4.0（署名 + 非商用）
+        - CC0（公共领域）
+        - All-Rights-Reserved（保留所有权利，仅允许原样分发）
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我确认拥有这套素材的发布权，且内容不含违规内容
+          required: true
+        - label: 我同意工坊在发现问题时下架这套形象
+          required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充说明（可选）
+      description: 比如「源自某某角色，已获授权」，或包里带了哪些音效
