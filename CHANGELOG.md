@@ -1,5 +1,18 @@
 # 变更记录
 
+## 1.1.0 — 2026-12-15
+
+### 创意工坊（1.0 静态工坊）
+
+- **浏览**：设置 → 桌宠小鱼 → 桌宠形象 里多了「我的形象 / 创意工坊」两个页签。默认仍停在「我的形象」，切到工坊才拉数据 —— 工坊请求**不进**每 8 秒一次的 `pull()`。
+- **索引三级兜底**：远端 `workshop/index.json`（GitHub raw，可用环境变量 `DSH_DESKPET_WORKSHOP_INDEX` 覆盖）→ 本地缓存（10 分钟 TTL、支持 ETag/304）→ 插件包内置清单。连不上时显示「几分钟前的缓存 + 原因」，不给空白。
+- **安装五道闸**：地址只允许公网 https（拒绝 http/file/ftp、localhost、`.local`、内网 IP，重定向 ≤ 3 次）→ 包 ≤ 50MB、总超时 60 秒 → `sha256` + `bytes` 校验（索引里缺 sha256 直接拒绝安装）→ `inspectPackage()` 预检 → 包内 id / version 必须与索引一致 → 最后才交给 `skins.install()` 的路径安全与扩展名白名单。装完默认**不切换**当前形象，详情里可勾「装完顺便换成这张」。
+- **导出**：本地形象可以导出成 `.dshpet`（`GET /api/deskpet/pet/workshop/export?id=`）。包的 manifest **重新生成**，不带声音 id / 称呼 / 人格绑定这些私有设置，也不把磁盘上原包里的本机痕迹（作者路径、PS 用户名等）二次传播。
+- **打包侧**：`lib/pet-skin.mjs` 新增 `crc32` / `zipEntries` / `inspectPackage` / `packSkin` / `exportSkin`。仍然**不引任何 zip 依赖**（`zlib.deflateRawSync` + 手写 CRC32，只 store/deflate，不生成 zip64）；PSD/PNG 走 store 不再二次压缩。`install()` 的验货口径统一到 `inspectPackage()` —— 打包、工坊下载、手动导入三条路过**同一份**检查。
+- **投稿**：新增 `.github/ISSUE_TEMPLATE/workshop-submit.yml` 和 `tools/workshop-publish.mjs`（默认 dry-run，`--write` 才写 `workshop/index.json` 与 `workshop/packages/`；脚本**不做** git/push/Release）。
+- **新的路由**：`/api/deskpet/pet/workshop/{status,list,install,export,refresh}`，全部走 1.0.2 的宿主准入；install / export / refresh 额外过同源闸（防止任意网页拉走本地 PSD）。
+- **测试**：新增 `tools/pet-skin-pack-test.mjs`（45 项）与 `tools/pet-workshop-test.mjs`（62 项），都挂进 `selfcheck.mjs`。
+
 ## 1.0.2 — 2026-12-13
 
 ### 安全：/api/deskpet 接入 DSH 宿主准入
