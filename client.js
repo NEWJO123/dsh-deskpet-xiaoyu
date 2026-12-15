@@ -287,6 +287,26 @@ window.__ModuleLoader__.load({
 [dp-skin-tile-img][data-empty]{display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary);font-size:10px;}
 [dp-skin-tile-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;}
 [dp-skin-tile-sub]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;}
+/* ⭐ 2026-12-15 创意工坊：卡片比形象卡宽一点（要放作者/标签/大小/按钮）。 */
+[dp-ws-bar]{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px;}
+[dp-ws-grid]{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;
+  max-height:56vh;overflow:auto;padding:2px 0;}
+[dp-ws-card]{box-sizing:border-box;display:flex;flex-direction:column;gap:5px;min-width:0;padding:10px;
+  border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);
+  background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+@media (hover:hover){[dp-ws-card]:hover{background:var(--dsw-alias-interactive-bg-hover);}}
+[dp-ws-card]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}
+[dp-ws-img]{width:100%;aspect-ratio:1;object-fit:contain;border-radius:var(--dsw-radius-sm);
+  background:var(--dsw-alias-bg-layer-1);}
+[dp-ws-img][data-empty]{display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary);font-size:11px;}
+[dp-ws-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;}
+[dp-ws-sub]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;}
+[dp-ws-tags]{display:flex;flex-wrap:wrap;gap:4px;}
+[dp-ws-tag]{padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);
+  color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px;}
+[dp-ws-actions]{display:flex;gap:6px;align-items:center;margin-top:auto;padding-top:4px;}
+[dp-ws-banner]{margin:4px 0 8px;padding:6px 10px;border-radius:var(--dsw-radius-sm);
+  background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;}
 [dp-skin-search]{margin:8px 0 4px;}
 [dp-skin-name]{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;}
 [dp-skin-title-row]{display:flex;align-items:center;gap:8px;min-width:0;}
@@ -1221,7 +1241,218 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
     const writeSkinRecent = (ids) => {
       try { if (window.localStorage) window.localStorage.setItem(SKIN_RECENT_KEY, JSON.stringify((ids || []).slice(0, 20))) } catch { }
     }
-    function SkinLibrary({ skins, cfg, voiceProfiles, voiceCatalog, voiceCtx, previewingId, skinMsg, onImport, onUse, onRename, onPatch, onDelete, onPreview, onStop, onDesign, onRepairThumb }) {
+    /* ⭐ 2026-12-15 创意工坊（1.0）：浏览 / 安装 / 导出。
+     *
+     * 🔴 三条约束（改这里之前先看）：
+     *   ① **只在切到这个页签时才发请求**，绝不进 8 秒 pull() ——
+     *      否则面板会一直替主人请求 GitHub raw，国内网络下一直转圈。
+     *   ② 安装默认**不切换**当前形象（逛一圈工坊回来，桌上的鱼不该变了）。
+     *   ③ 连不上时显示「几分钟前的缓存 + 原因」，不给空白让人以为没内容。
+     */
+    function WorkshopPanel({ onInstalled }) {
+      const [items, setItems] = React.useState([])
+      const [meta, setMeta] = React.useState(null)
+      const [msg, setMsg] = React.useState('')
+      const [loading, setLoading] = React.useState(true)
+      const [refreshing, setRefreshing] = React.useState(false)
+      const [q, setQ] = React.useState('')
+      const [tag, setTag] = React.useState('')
+      const [sort, setSort] = React.useState('newest')
+      const [detail, setDetail] = React.useState(null)
+      const [setCurrent, setSetCurrent] = React.useState(false)
+      const [busyId, setBusyId] = React.useState('')
+      const firstRun = React.useRef(true)
+
+      const load = async () => {
+        setLoading(true)
+        try {
+          const qs = new URLSearchParams({ q, tag, sort }).toString()
+          const r = await jget('/pet/workshop/list?' + qs)
+          if (!r || r.ok === false) throw new Error((r && r.error) || '列表没读到')
+          setItems(Array.isArray(r.items) ? r.items : [])
+          setMeta(r)
+          setMsg('')
+        } catch (e) {
+          setItems([])
+          setMsg('工坊没打开：' + String((e && e.message) || e))
+        } finally { setLoading(false) }
+      }
+      React.useEffect(() => { load() }, [])
+      /* 搜索/标签/排序变化后 300ms 再查（别每敲一个字都发请求）。 */
+      React.useEffect(() => {
+        if (firstRun.current) { firstRun.current = false; return }
+        const t = setTimeout(() => { load() }, 300)
+        return () => clearTimeout(t)
+      }, [q, tag, sort])
+
+      const doInstall = async (it, force) => {
+        setBusyId(it.id); setMsg('')
+        try {
+          const r = await jpost('/pet/workshop/install', { id: it.id, force: Boolean(force), setCurrent })
+          if (!r || !r.ok) throw new Error((r && r.error) || '装不上，后端没给原因')
+          setMsg('装好了：' + it.name + '（v' + it.version + '）'
+            + (setCurrent ? '，已经换成这张' : '，在「我的形象」里能找到'))
+          setDetail(null)
+          try { onInstalled && onInstalled() } catch { /* 刷新外部列表失败不影响安装 */ }
+          await load()
+        } catch (e) { setMsg('安装失败：' + String((e && e.message) || e)) }
+        finally { setBusyId('') }
+      }
+
+      const doRefresh = async () => {
+        setRefreshing(true); setMsg('')
+        try {
+          const r = await jpost('/pet/workshop/refresh', {})
+          if (r && r.ok) setMsg('刷新好了，一共 ' + r.itemCount + ' 张')
+          else setMsg('没刷新成：' + String((r && (r.reason || r.error)) || '原因不明'))
+          await load()
+        } catch (e) { setMsg('刷新失败：' + String((e && e.message) || e)) }
+        finally { setRefreshing(false) }
+      }
+
+      /* 导出：同源 fetch 拿二进制 → blob 下载（不走 window.open，WebView 里会被拦）。 */
+      const doExport = async (id) => {
+        try {
+          setMsg('正在打包…')
+          const r = await fetch(API + '/pet/workshop/export?id=' + encodeURIComponent(id))
+          const ct = (r.headers.get('content-type') || '').toLowerCase()
+          if (ct.indexOf('json') >= 0) {
+            const j = await r.json().catch(() => ({}))
+            throw new Error((j && j.error) || '打包失败')
+          }
+          const buf = await r.arrayBuffer()
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }))
+          a.download = id + '.dshpet'
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          setTimeout(() => { try { URL.revokeObjectURL(a.href) } catch { } }, 4000)
+          setMsg('导出好了：' + id + '.dshpet（' + (Math.round(buf.byteLength / 104857.6) / 10) + 'MB）')
+        } catch (e) { setMsg('导出失败：' + String((e && e.message) || e)) }
+      }
+
+      const stateText = { install: '安装', update: '更新', installed: '已安装', blocked: '已下架', tooNew: '要新插件' }
+      const tagPool = [...new Set(items.flatMap((x) => (Array.isArray(x.tags) ? x.tags : [])))].slice(0, 12)
+      const sizeText = (b) => (b > 0 ? (Math.round(b / 104857.6) / 10) + 'MB' : '')
+      const cardBtn = (it) => {
+        if (it.installState === 'blocked') return h('span', { 'dp-ws-sub': '' }, '已下架')
+        if (it.installState === 'tooNew') return h('span', { 'dp-ws-sub': '' }, '要更新插件')
+        const busy = busyId === it.id
+        return h('button', {
+          'dp-btn': '', 'data-size': 'sm', disabled: busy,
+          onClick: (e) => { e.stopPropagation(); doInstall(it, it.installState !== 'install') },
+        }, busy ? '安装中…' : (it.installState === 'installed' ? '重装' : (it.installState === 'update' ? '更新' : '安装')))
+      }
+
+      const banner = (() => {
+        if (!meta) return null
+        if (meta.stale) {
+          const mins = Number(meta.staleMinutes) || 0
+          const source = meta.source === 'bundled' ? '内置清单（还没连上过工坊）' : (mins + ' 分钟前的缓存')
+          return h('div', { 'dp-ws-banner': '' },
+            '工坊连不上，下面是' + source + (meta.reason ? '：' + meta.reason : '')
+            + '。点「刷新」再试一次。')
+        }
+        if (meta.source === 'cache') return h('div', { 'dp-ws-banner': '' }, '显示的是缓存（' + (Number(meta.cacheAgeMinutes) || 0) + ' 分钟前拉的）。')
+        return null
+      })()
+
+      const detailModal = !detail ? null : h('div', {
+        'dp-modal': '', role: 'dialog', 'aria-modal': 'true',
+        onClick: (e) => { if (e.target === e.currentTarget) setDetail(null) },
+      },
+        h('div', { 'dp-modal-card': '', 'dp-skin-modal': '' },
+          h('div', { 'dp-modal-head': '' },
+            h('div', { 'dp-title': '' }, String(detail.name || detail.id)),
+            h('button', {
+              'dp-btn': '', 'data-size': 'sm', icon: I.x(), title: '关闭', 'aria-label': '关闭',
+              onClick: () => setDetail(null),
+            })),
+          h('div', { 'dp-ws-grid': '', style: { maxHeight: '38vh' } },
+            detail.previewUrl
+              ? h('img', { 'dp-ws-img': '', src: detail.previewUrl, alt: detail.name })
+              : h('div', { 'dp-ws-img': '', 'data-empty': '' }, '无预览图')),
+          h('div', { 'dp-sub': '' },
+            'v' + String(detail.version || '') + (detail.author ? ' · 作者 ' + detail.author : '')
+            + (detail.canvas ? ' · 画布 ' + detail.canvas : '')
+            + (detail.bytes ? ' · ' + sizeText(detail.bytes) : '')
+            + (detail.license ? ' · ' + detail.license : '')),
+          detail.tags && detail.tags.length
+            ? h('div', { 'dp-ws-tags': '', style: { margin: '6px 0' } }, detail.tags.map((t) => h('span', { key: t, 'dp-ws-tag': '' }, t)))
+            : null,
+          detail.description ? h('div', { 'dp-sub': '' }, detail.description) : null,
+          detail.minPluginVersion ? h('div', { 'dp-sub': '' }, '需要桌宠插件 ≥ ' + detail.minPluginVersion) : null,
+          h('label', { 'dp-sub': '', style: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px' } },
+            h('input', {
+              type: 'checkbox', checked: setCurrent,
+              onChange: (e) => setSetCurrent(e.target.checked),
+            }),
+            '装完顺便换成这张（默认不换）'),
+          h('div', { 'dp-ws-actions': '' },
+            h('button', {
+              'dp-btn': '', variant: 'primary', disabled: busyId === detail.id,
+              onClick: () => doInstall(detail, detail.installState !== 'install'),
+            }, busyId === detail.id ? '安装中…' : (detail.installState === 'installed' ? '重新安装' : (detail.installState === 'update' ? '更新到 v' + detail.version : '安装这张'))),
+            detail.installState === 'installed' || detail.installState === 'update'
+              ? h('button', { 'dp-btn': '', onClick: () => doExport(detail.id) }, '导出成 .dshpet')
+              : null,
+            detail.downloadUrl
+              ? h('a', { 'dp-btn': '', href: detail.downloadUrl, target: '_blank', rel: 'noreferrer noopener' }, '原下载地址')
+              : null)))
+
+      return h('div', {},
+        h('div', { 'dp-ws-bar': '' },
+          h('input', {
+            'dp-input': '', 'dp-skin-search': '', placeholder: '搜形象 / 作者 / 标签…',
+            value: q, onChange: (e) => setQ(e.target.value), style: { flex: '1 1 160px' },
+          }),
+          h('select', {
+            'dp-input': '', value: tag, style: { flex: '0 0 112px' },
+            onChange: (e) => setTag(e.target.value),
+          }, [
+            h('option', { key: '', value: '' }, '全部标签'),
+            ...tagPool.map((t) => h('option', { key: t, value: t }, t)),
+          ]),
+          h(Seg, {
+            value: sort,
+            options: [{ v: 'newest', label: '最新' }, { v: 'name', label: '按名字' }],
+            onChange: (v) => setSort(v),
+          }),
+          h('button', {
+            'dp-btn': '', 'data-size': 'sm', icon: I.refresh(), disabled: refreshing,
+            onClick: doRefresh,
+          }, refreshing ? '刷新中…' : '刷新')),
+        banner,
+        msg ? h('div', { 'dp-note': '' }, msg) : null,
+        loading
+          ? h('div', { 'dp-note': '' }, '正在读工坊…')
+          : (items.length
+            ? h('div', { 'dp-ws-grid': '' }, items.map((it) => h('div', {
+              key: it.id, 'dp-ws-card': '', role: 'button', tabIndex: 0,
+              onClick: () => setDetail(it),
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(it) } },
+            },
+            it.previewUrl
+              ? h('img', { 'dp-ws-img': '', src: it.previewUrl, alt: it.name, loading: 'lazy' })
+              : h('div', { 'dp-ws-img': '', 'data-empty': '' }, '无预览图'),
+            h('div', { 'dp-ws-name': '' }, String(it.name || it.id)),
+            h('div', { 'dp-ws-sub': '' },
+              'v' + String(it.version || '') + (it.author ? ' · ' + it.author : '') + (it.bytes ? ' · ' + sizeText(it.bytes) : '')),
+            it.tags && it.tags.length
+              ? h('div', { 'dp-ws-tags': '' }, it.tags.slice(0, 3).map((t) => h('span', { key: t, 'dp-ws-tag': '' }, t)))
+              : null,
+            h('div', { 'dp-ws-actions': '' },
+              cardBtn(it),
+              h('span', { 'dp-ws-sub': '' }, stateText[it.installState] || '')))))
+            : h('div', { 'dp-note': '' },
+              meta && meta.source === 'bundled'
+                ? '工坊里还没有形象（内置清单是空的）—— 等第一个作者投稿。作者可以在「我的形象」里导出 .dshpet 投到 GitHub Issue。'
+                : '没有匹配的形象，换个关键词或清掉标签再试。')),
+        detailModal)
+    }
+
+    function SkinLibrary({ skins, cfg, voiceProfiles, voiceCatalog, voiceCtx, previewingId, skinMsg, onImport, onUse, onRename, onPatch, onDelete, onPreview, onStop, onDesign, onRepairThumb, onInstalled }) {
       const fallbackBuiltin = {
         id: 'builtin', name: '默认小鱼', builtin: true,
         previewUrl: API + '/pet/asset/sprite/preview.png',
@@ -1235,6 +1466,8 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
       const [open, setOpen] = React.useState(all.length <= 8)
       const [openId, setOpenId] = React.useState('')
       const [allOpen, setAllOpen] = React.useState(false)
+      /* ⭐ 2026-12-15：我的形象 / 创意工坊 两个页签（工坊只在切过去时才拉数据）。 */
+      const [tab, setTab] = React.useState('mine')
       const [query, setQuery] = React.useState('')
       const [recentIds, setRecentIds] = React.useState(readSkinRecent())
       const remember = (id) => {
@@ -1310,7 +1543,7 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
                 h('div', { 'dp-skin-tile-sub': '' },
                   s.id === currentId ? '使用中' : (bindings.defaultSkinId === s.id ? '默认' : '点击使用')))))
             : h('div', { 'dp-note': '' }, '没有找到这个形象。')))
-      return h('div', {},
+      const minePane = h('div', {},
         h('div', { 'dp-skin-library-head': '' },
           h('button', {
             type: 'button', 'dp-skin-library-toggle': '',
@@ -1338,6 +1571,24 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
           all.length <= 1 ? h('div', { 'dp-note': '' }, '还没有导入形象。点右上角「导入桌宠」选 PSD，可以一次选很多张。') : null)
           : null,
         allModal)
+      /* ⭐ 2026-12-15 创意工坊：页签放在「我的形象」内部，不新开设置大页。
+       *   默认停在「我的形象」，不改现有习惯；切到工坊才开始拉数据。 */
+      const tabBar = h('div', { 'dp-tabs': '', role: 'tablist', 'aria-label': '形象来源' },
+        h('button', {
+          type: 'button', 'dp-tab': '', role: 'tab',
+          'aria-selected': tab === 'mine' ? 'true' : 'false',
+          'data-on': tab === 'mine' ? '' : undefined,
+          onClick: () => setTab('mine'),
+        }, '我的形象'),
+        h('button', {
+          type: 'button', 'dp-tab': '', role: 'tab',
+          'aria-selected': tab === 'workshop' ? 'true' : 'false',
+          'data-on': tab === 'workshop' ? '' : undefined,
+          onClick: () => setTab('workshop'),
+        }, '创意工坊'))
+      return h('div', {}, tabBar, tab === 'workshop'
+        ? h(WorkshopPanel, { onInstalled })
+        : minePane)
     }
 
     /** 唯一一份绑定表：默认卡 + 按模式/人格选的卡 + 相声角色。没有把绑定散进每张卡里。
@@ -3414,6 +3665,8 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
               onStop: skinVoiceStop,
               onDesign: (id) => openStudioWindow(id),
               onRepairThumb: repairThumb,
+              /* ⭐ 2026-12-15：工坊装完一张卡 ⇒ 顺手刷新形象列表，切回「我的形象」就能看到。 */
+              onInstalled: () => { try { pull() } catch { } },
             })
             : h('div', { 'dp-note': '' }, '正在读取形象…'),
           h('div', { 'dp-note': '' }, '默认小鱼永远保留在列表第一张；导入的形象可以改名、删除，也可以随时选它兜底。')),
