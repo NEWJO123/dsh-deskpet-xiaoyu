@@ -1,6 +1,56 @@
 {
-  "schema": "deskpet-workshop/v1",
-  "updatedAt": "2026-12-15T00:00:00+08:00",
-  "note": "创意工坊内置兜底清单。远端索引拉不到时用这份；目前还没有上架形象，等第一个作者投稿。",
-  "items": []
+  "schema": "deskpet-workshop/v2",
+  "updatedAt": "2026-12-23T18:55:00+08:00",
+  "note": "创意工坊索引（公开）。当前收录：小小鱼。",
+  "items": [
+    {
+      "id": "skin-mwkxqk1n76e7",
+      "name": "小小鱼",
+      "author": "NEWJO123",
+      "authorUrl": "https://github.com/NEWJO123",
+      "version": "1.0.0",
+      "category": "anime",
+      "tags": [
+        "二次元",
+        "鲸鱼"
+      ],
+      "shortDescription": "Q 版蓝发小少爷，身后跟着一条大鲸鱼。",
+      "description": "## 小少爷与鲸鱼\n\nQ 版蓝发小少爷，身后跟着一条大鲸鱼。\n\n- 画布：1024\n- 适合：二次元、蓝色系桌搭",
+      "license": "All-Rights-Reserved",
+      "previewUrl": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0-preview.png",
+      "screenshots": [
+        {
+          "url": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0-preview.png",
+          "caption": "封面"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0-desk.png",
+          "caption": "桌面效果"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0-light.png",
+          "caption": "浅色展示"
+        }
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0.dshpet",
+      "sha256": "42d8ac21132a4cf4cf4f56f86da17b87bdf1da4544221245c4a3f994c82aa962",
+      "bytes": 23742748,
+      "canvas": 1024,
+      "minPluginVersion": "1.2.0",
+      "featured": true,
+      "blocked": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-23",
+          "changelog": "首次上架",
+          "downloadUrl": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0.dshpet",
+          "sha256": "42d8ac21132a4cf4cf4f56f86da17b87bdf1da4544221245c4a3f994c82aa962",
+          "bytes": 23742748
+        }
+      ],
+      "createdAt": "2026-12-23T18:55:00+08:00",
+      "updatedAt": "2026-12-23T18:55:00+08:00"
+    }
+  ]
 }

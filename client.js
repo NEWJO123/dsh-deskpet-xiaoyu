@@ -157,6 +157,9 @@ window.__ModuleLoader__.load({
         h0('path', { key: 'b', d: 'M5 3v10M11 3v10M2 6h3M2 10h3M11 6h3M11 10h3' })),
       cable: () => svgIcon(
         h0('path', { key: 'a', d: 'M5.5 10.5l5-5M4.2 7.8l-1.4 1.4a2.4 2.4 0 0 0 3.4 3.4l1.4-1.4M11.8 8.2l1.4-1.4a2.4 2.4 0 0 0-3.4-3.4L8.4 4.8' })),
+      search: () => svgIcon(
+        h0('circle', { key: 'a', cx: 7, cy: 7, r: 4.4 }),
+        h0('path', { key: 'b', d: 'M10.4 10.4L14 14' })),
     }
 
     /** 老代码里大量 h('button', { 'dp-btn': '' }) —— 统一在 h 这一层转成 Button，
@@ -287,26 +290,355 @@ window.__ModuleLoader__.load({
 [dp-skin-tile-img][data-empty]{display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary);font-size:10px;}
 [dp-skin-tile-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;}
 [dp-skin-tile-sub]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;}
-/* ⭐ 2026-12-15 创意工坊：卡片比形象卡宽一点（要放作者/标签/大小/按钮）。 */
-[dp-ws-bar]{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px;}
-[dp-ws-grid]{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;
-  max-height:56vh;overflow:auto;padding:2px 0;}
-[dp-ws-card]{box-sizing:border-box;display:flex;flex-direction:column;gap:5px;min-width:0;padding:10px;
-  border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);
-  background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
-@media (hover:hover){[dp-ws-card]:hover{background:var(--dsw-alias-interactive-bg-hover);}}
+/* ⭐⭐ 2026-12-15 创意工坊 2.0：发现 / 详情抽屉 / 已安装 / 收藏 / 投稿
+ *   只使用 DSH 语义变量；封面舞台用低饱和分类色（深浅色主题下都是"画框"）。 */
+[dp-ws]{display:flex;flex-direction:column;gap:10px;min-width:0;}
+[dp-ws-head]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+[dp-ws-head-title]{font-size:14px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary);}
+[dp-ws-head-sub]{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;}
+[dp-ws-head-grow]{flex:1 1 auto;min-width:0;}
+[dp-ws-subtabs]{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;align-self:flex-start;
+  background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-subtab]{box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border:0;border-radius:999px;
+  background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;line-height:18px;cursor:pointer;white-space:nowrap;}
+[dp-ws-subtab][data-on]{background:var(--dsw-alias-bg-overlay,var(--dsw-alias-surface-raised,#2a2f37));color:var(--dsw-alias-label-primary);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.18);}
+[dp-ws-subtab]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}
+[dp-ws-subtab-n]{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
+  background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px;font-weight:600;}
+[dp-ws-subtab][data-on] [dp-ws-subtab-n]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent);color:var(--dsw-alias-label-primary);}
+/* ── 精选横幅 ── */
+[dp-ws-hero]{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:18px;min-height:168px;padding:16px 18px;
+  border-radius:var(--dsw-radius-xl);overflow:hidden;border:.5px solid var(--dsw-alias-border-l2);
+  background:radial-gradient(120% 150% at 8% 0%,var(--ws-c1,rgba(86,190,255,.26)),transparent 62%),
+    linear-gradient(135deg,var(--ws-c2,#1d2c44),var(--ws-c3,#111a2a));}
+[dp-ws-hero]:after{content:'';position:absolute;right:-40px;top:-60px;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.14),transparent 65%);pointer-events:none;}
+[dp-ws-hero][data-cat="healing"]{--ws-c1:rgba(86,190,255,.30);--ws-c2:#1a3550;--ws-c3:#0e1c2c;}
+[dp-ws-hero][data-cat="funny"]{--ws-c1:rgba(255,176,80,.30);--ws-c2:#3d2c16;--ws-c3:#22180c;}
+[dp-ws-hero][data-cat="anime"]{--ws-c1:rgba(255,120,190,.28);--ws-c2:#3a223f;--ws-c3:#1f1226;}
+[dp-ws-hero][data-cat="guofeng"]{--ws-c1:rgba(255,120,100,.26);--ws-c2:#3d231f;--ws-c3:#231311;}
+[dp-ws-hero][data-cat="original"]{--ws-c1:rgba(150,130,255,.30);--ws-c2:#28244d;--ws-c3:#15132c;}
+[dp-ws-hero][data-cat="other"]{--ws-c1:rgba(140,160,180,.24);--ws-c2:#262c36;--ws-c3:#15181f;}
+[dp-ws-hero-stage]{position:relative;flex:none;width:136px;height:136px;border-radius:var(--dsw-radius-lg);display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.16),rgba(255,255,255,.04) 68%,transparent);
+  border:.5px solid rgba(255,255,255,.12);}
+[dp-ws-hero-stage] img{max-width:86%;max-height:86%;object-fit:contain;filter:drop-shadow(0 10px 16px rgba(0,0,0,.35));}
+[dp-ws-hero-main]{position:relative;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px;}
+[dp-ws-hero-kicker]{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;padding:1px 8px;border-radius:999px;
+  background:rgba(255,255,255,.14);color:#fff;font-size:11px;line-height:18px;font-weight:600;letter-spacing:.02em;}
+[dp-ws-hero-kicker] svg{width:12px;height:12px;}
+[dp-ws-hero-name]{color:#fff;font-size:20px;line-height:26px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[dp-ws-hero-desc]{color:rgba(255,255,255,.82);font-size:12.5px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+[dp-ws-hero-meta]{color:rgba(255,255,255,.62);font-size:11.5px;line-height:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[dp-ws-hero-actions]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;}
+[dp-ws-hero-ghost]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 14px;border-radius:var(--dsw-radius-md);
+  border:.5px solid rgba(255,255,255,.32);background:rgba(255,255,255,.10);color:#fff;font:inherit;font-size:13px;line-height:20px;cursor:pointer;}
+@media (hover:hover){[dp-ws-hero-ghost]:hover{background:rgba(255,255,255,.18);}}
+[dp-ws-hero-ghost]:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:1px;}
+[dp-ws-hero-arrow]{position:absolute;top:50%;transform:translateY(-50%);z-index:2;display:inline-flex;align-items:center;justify-content:center;
+  width:26px;height:26px;border:0;border-radius:50%;background:rgba(0,0,0,.26);color:#fff;font-size:16px;line-height:1;cursor:pointer;}
+@media (hover:hover){[dp-ws-hero-arrow]:hover{background:rgba(0,0,0,.45);}}
+[dp-ws-hero-arrow][data-dir="prev"]{left:8px;}
+[dp-ws-hero-arrow][data-dir="next"]{right:8px;}
+[dp-ws-hero-dots]{position:absolute;right:16px;bottom:12px;display:flex;gap:5px;z-index:2;}
+[dp-ws-hero-dot]{width:6px;height:6px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.35);cursor:pointer;}
+[dp-ws-hero-dot][data-on]{width:16px;border-radius:999px;background:#fff;}
+/* ── 分类 / 工具栏 ── */
+[dp-ws-cats]{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+[dp-ws-cat]{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 11px;border-radius:999px;
+  border:.5px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap;}
+[dp-ws-cat]:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}
+[dp-ws-cat][data-on]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent);
+  background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-label-primary);font-weight:600;}
+[dp-ws-cat]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}
+[dp-ws-cat-n]{color:var(--dsw-alias-label-tertiary);font-size:10.5px;font-weight:400;}
+[dp-ws-toolbar]{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+[dp-ws-search]{position:relative;flex:1 1 200px;min-width:160px;display:flex;align-items:center;}
+[dp-ws-search] [dp-input]{height:34px;padding-left:30px;padding-right:28px;}
+[dp-ws-search-ico]{position:absolute;left:9px;top:50%;transform:translateY(-50%);display:inline-flex;color:var(--dsw-alias-label-tertiary);pointer-events:none;}
+[dp-ws-search-ico] svg{width:14px;height:14px;}
+[dp-ws-search-clear]{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;}
+[dp-ws-search-clear]:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}
+[dp-ws-search-clear] svg{width:12px;height:12px;}
+[dp-ws-tagwrap]{position:relative;flex:none;}
+[dp-ws-tagbtn]{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 11px;border-radius:var(--dsw-radius-md);
+  border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;}
+[dp-ws-tagbtn][data-on]{color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,transparent);}
+[dp-ws-tagbtn] svg{width:12px;height:12px;}
+[dp-ws-tagbtn-n]{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 4px;border-radius:999px;
+  background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,transparent);color:var(--dsw-alias-label-primary);font-size:10px;line-height:15px;font-weight:600;}
+[dp-ws-pop]{position:absolute;z-index:30;top:38px;right:0;left:auto;width:248px;padding:10px;border-radius:var(--dsw-radius-lg);
+  border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-surface-raised,#1e2126));box-shadow:var(--dsw-elevation-soft,0 10px 28px rgba(0,0,0,.35));}
+[dp-ws-pop-title]{display:flex;align-items:center;justify-content:space-between;padding:0 2px 6px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;}
+[dp-ws-pop-list]{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;}
+[dp-ws-pop-item]{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:999px;
+  border:.5px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;cursor:pointer;}
+[dp-ws-pop-item][data-on]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);color:var(--dsw-alias-label-primary);font-weight:600;}
+[dp-ws-pop-foot]{display:flex;justify-content:space-between;align-items:center;padding-top:8px;margin-top:8px;border-top:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-linkbtn]{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;
+  color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;}
+[dp-ws-linkbtn]:hover{color:var(--dsw-alias-label-primary);text-decoration:underline;}
+[dp-ws-linkbtn]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}
+[dp-ws-count]{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;}
+[dp-ws-banner]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:var(--dsw-radius-md);
+  background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:17px;}
+/* ── 卡片网格 ── */
+[dp-ws-grid]{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;padding:2px 0;}
+[dp-ws-card]{position:relative;box-sizing:border-box;display:flex;flex-direction:column;min-width:0;overflow:hidden;cursor:pointer;
+  border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;text-align:left;color:inherit;font:inherit;}
+@media (hover:hover){[dp-ws-card]:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 38%,var(--dsw-alias-border-l3));
+  box-shadow:0 10px 24px rgba(0,0,0,.22);}}
 [dp-ws-card]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}
-[dp-ws-img]{width:100%;aspect-ratio:1;object-fit:contain;border-radius:var(--dsw-radius-sm);
-  background:var(--dsw-alias-bg-layer-1);}
-[dp-ws-img][data-empty]{display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary);font-size:11px;}
-[dp-ws-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;}
-[dp-ws-sub]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;}
-[dp-ws-tags]{display:flex;flex-wrap:wrap;gap:4px;}
-[dp-ws-tag]{padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);
+[dp-ws-cover]{position:relative;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:radial-gradient(110% 90% at 30% 18%,var(--ws-c1,rgba(86,190,255,.24)),transparent 68%),
+    linear-gradient(160deg,var(--ws-c2,#1c2b40),var(--ws-c3,#101723));}
+[dp-ws-cover][data-cat="healing"]{--ws-c1:rgba(86,190,255,.26);--ws-c2:#1a3550;--ws-c3:#0e1c2c;}
+[dp-ws-cover][data-cat="funny"]{--ws-c1:rgba(255,176,80,.26);--ws-c2:#3d2c16;--ws-c3:#22180c;}
+[dp-ws-cover][data-cat="anime"]{--ws-c1:rgba(255,120,190,.24);--ws-c2:#3a223f;--ws-c3:#1f1226;}
+[dp-ws-cover][data-cat="guofeng"]{--ws-c1:rgba(255,120,100,.22);--ws-c2:#3d231f;--ws-c3:#231311;}
+[dp-ws-cover][data-cat="original"]{--ws-c1:rgba(150,130,255,.26);--ws-c2:#28244d;--ws-c3:#15132c;}
+[dp-ws-cover][data-cat="other"]{--ws-c1:rgba(140,160,180,.20);--ws-c2:#262c36;--ws-c3:#15181f;}
+[dp-ws-cover-img]{width:84%;height:84%;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,.32));transition:transform .22s ease;}
+@media (hover:hover){[dp-ws-card]:hover [dp-ws-cover-img]{transform:scale(1.035);}}
+[dp-ws-cover-empty]{color:rgba(255,255,255,.55);font-size:12px;}
+[dp-ws-badges]{position:absolute;left:8px;top:8px;display:flex;gap:4px;flex-wrap:wrap;max-width:calc(100% - 52px);}
+[dp-ws-badge]{display:inline-flex;align-items:center;gap:2px;padding:1px 7px;border-radius:999px;font-size:10px;line-height:16px;font-weight:600;white-space:nowrap;
+  background:rgba(0,0,0,.46);color:#fff;backdrop-filter:blur(6px);border:.5px solid rgba(255,255,255,.16);}
+[dp-ws-badge][data-kind="featured"]{background:rgba(255,196,84,.92);color:#3a2600;border-color:transparent;}
+[dp-ws-badge][data-kind="local"]{background:rgba(90,170,255,.88);color:#06182e;border-color:transparent;}
+[dp-ws-badge][data-kind="inuse"]{background:rgba(64,190,130,.9);color:#04231a;border-color:transparent;}
+[dp-ws-badge][data-kind="update"]{background:rgba(255,150,80,.92);color:#301400;border-color:transparent;}
+[dp-ws-badge][data-kind="off"]{background:rgba(120,126,136,.85);color:#fff;}
+[dp-ws-fav]{position:absolute;right:8px;top:8px;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;
+  background:rgba(0,0,0,.34);color:#fff;cursor:pointer;backdrop-filter:blur(6px);}
+[dp-ws-fav]:hover{background:rgba(0,0,0,.52);}
+[dp-ws-fav] svg{width:15px;height:15px;}
+[dp-ws-fav][data-on]{color:#ff7a93;background:rgba(255,255,255,.92);}
+[dp-ws-fav][data-on] svg{fill:currentColor;}
+[dp-ws-fav]:focus-visible{outline:2px solid #fff;outline-offset:1px;}
+[dp-ws-body]{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px;min-width:0;flex:1 1 auto;}
+[dp-ws-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;line-height:19px;font-weight:600;color:var(--dsw-alias-label-primary);}
+[dp-ws-desc]{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:34px;}
+[dp-ws-by]{display:flex;align-items:center;gap:5px;min-width:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;}
+[dp-ws-avatar]{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;
+  background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,transparent);color:var(--dsw-alias-label-primary);font-size:9px;font-weight:600;line-height:1;}
+[dp-ws-author]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);}
+[dp-ws-dot]{opacity:.6;}
+[dp-ws-tags]{display:flex;flex-wrap:wrap;gap:4px;margin-top:1px;}
+[dp-ws-tag]{padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);
   color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px;}
-[dp-ws-actions]{display:flex;gap:6px;align-items:center;margin-top:auto;padding-top:4px;}
-[dp-ws-banner]{margin:4px 0 8px;padding:6px 10px;border-radius:var(--dsw-radius-sm);
-  background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;}
+[dp-ws-foot]{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px;}
+[dp-ws-footmeta]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;}
+/* ── 骨架 / 空 / 错 ── */
+[dp-ws-skel]{overflow:hidden;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));}
+[dp-ws-skel-cover]{aspect-ratio:1/1;}
+[dp-ws-skel-body]{display:flex;flex-direction:column;gap:7px;padding:11px 12px 13px;}
+[dp-ws-skel-line]{height:11px;border-radius:6px;}
+[dp-ws-skel-cover],[dp-ws-skel-line]{background:linear-gradient(90deg,var(--dsw-alias-bg-layer-1) 25%,var(--dsw-alias-interactive-bg-hover) 37%,var(--dsw-alias-bg-layer-1) 63%);
+  background-size:200% 100%;animation:dp-ws-shimmer 1.4s linear infinite;}
+@keyframes dp-ws-shimmer{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
+[dp-ws-empty]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:30px 16px;text-align:center;
+  border:.5px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);}
+[dp-ws-empty-icon]{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--dsw-alias-brand-primary);
+  background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);border:.5px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 32%,transparent);}
+[dp-ws-empty-icon] svg{width:20px;height:20px;}
+[dp-ws-empty-title]{font-size:13.5px;font-weight:600;color:var(--dsw-alias-label-primary);line-height:20px;}
+[dp-ws-empty-sub]{max-width:360px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;}
+[dp-ws-empty] [dp-btn]{margin-top:4px;}
+[dp-ws-errbox]{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:var(--dsw-radius-md);
+  border:.5px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#e6a23c) 45%,transparent);
+  background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#e6a23c) 10%,transparent);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;}
+[dp-ws-errhint]{color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;}
+[dp-ws-muted]{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;}
+/* ── 轻提示 ── */
+[dp-ws-toast]{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:1300;display:inline-flex;align-items:center;gap:7px;
+  max-width:min(520px,90vw);padding:8px 14px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l2);
+  background:var(--dsw-alias-bg-overlay,var(--dsw-alias-surface-raised,#1e2126));color:var(--dsw-alias-label-primary);
+  font-size:12.5px;line-height:18px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:dp-ws-up .18s ease-out;}
+[dp-ws-toast][data-kind="err"]{border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#e6a23c) 55%,transparent);}
+@keyframes dp-ws-up{from{opacity:0;transform:translate(-50%,8px);}to{opacity:1;transform:translate(-50%,0);}}
+/* ── 详情抽屉 ── */
+[dp-ws-mask]{position:fixed;inset:0;z-index:1100;display:flex;justify-content:flex-end;background:color-mix(in srgb,var(--dsw-alias-bg-base,#000) 55%,transparent);
+  backdrop-filter:blur(2px);}
+[dp-ws-drawer]{box-sizing:border-box;width:min(760px,100%);height:100%;overflow:auto;overscroll-behavior:contain;
+  background:var(--dsw-alias-bg-base,#14161a);border-left:.5px solid var(--dsw-alias-border-l2);
+  box-shadow:-18px 0 48px rgba(0,0,0,.35);animation:dp-ws-slide .18s ease-out;}
+@keyframes dp-ws-slide{from{opacity:.5;transform:translateX(28px);}to{opacity:1;transform:none;}}
+[dp-ws-drawer-head]{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:12px 18px;background:color-mix(in srgb,var(--dsw-alias-bg-base,#14161a) 88%,transparent);backdrop-filter:blur(10px);
+  border-bottom:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-detail]{display:flex;flex-direction:column;gap:16px;padding:16px 18px 28px;}
+[dp-ws-detail-top]{display:flex;gap:18px;align-items:flex-start;}
+[dp-ws-detail-media]{flex:0 0 250px;min-width:0;display:flex;flex-direction:column;gap:8px;}
+[dp-ws-stage]{position:relative;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-in;
+  border-radius:var(--dsw-radius-lg);border:.5px solid var(--dsw-alias-border-l2);
+  background:radial-gradient(110% 90% at 30% 18%,var(--ws-c1,rgba(86,190,255,.24)),transparent 68%),
+    linear-gradient(160deg,var(--ws-c2,#1c2b40),var(--ws-c3,#101723));}
+[dp-ws-stage][data-cat="healing"]{--ws-c1:rgba(86,190,255,.26);--ws-c2:#1a3550;--ws-c3:#0e1c2c;}
+[dp-ws-stage][data-cat="funny"]{--ws-c1:rgba(255,176,80,.26);--ws-c2:#3d2c16;--ws-c3:#22180c;}
+[dp-ws-stage][data-cat="anime"]{--ws-c1:rgba(255,120,190,.24);--ws-c2:#3a223f;--ws-c3:#1f1226;}
+[dp-ws-stage][data-cat="guofeng"]{--ws-c1:rgba(255,120,100,.22);--ws-c2:#3d231f;--ws-c3:#231311;}
+[dp-ws-stage][data-cat="original"]{--ws-c1:rgba(150,130,255,.26);--ws-c2:#28244d;--ws-c3:#15132c;}
+[dp-ws-stage][data-cat="other"]{--ws-c1:rgba(140,160,180,.20);--ws-c2:#262c36;--ws-c3:#15181f;}
+[dp-ws-stage-img]{width:86%;height:86%;object-fit:contain;filter:drop-shadow(0 12px 20px rgba(0,0,0,.35));}
+[dp-ws-nav]{position:absolute;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;
+  border:0;border-radius:50%;background:rgba(0,0,0,.32);color:#fff;font-size:18px;line-height:1;cursor:pointer;}
+[dp-ws-nav]:hover{background:rgba(0,0,0,.5);}
+[dp-ws-nav][data-dir="prev"]{left:8px;}
+[dp-ws-nav][data-dir="next"]{right:8px;}
+[dp-ws-thumbs]{display:flex;gap:6px;flex-wrap:wrap;}
+[dp-ws-thumb]{box-sizing:border-box;width:52px;height:52px;padding:2px;border-radius:8px;border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;overflow:hidden;}
+[dp-ws-thumb][data-on]{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary);}
+[dp-ws-thumb] img{width:100%;height:100%;object-fit:cover;border-radius:5px;display:block;}
+[dp-ws-shotcap]{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;text-align:center;}
+[dp-ws-detail-info]{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px;}
+[dp-ws-detail-badges]{display:flex;gap:5px;flex-wrap:wrap;}
+[dp-ws-detail-badges] [dp-ws-badge]{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2);backdrop-filter:none;}
+[dp-ws-detail-badges] [dp-ws-badge][data-kind="featured"]{background:color-mix(in srgb,#ffc454 22%,transparent);color:#ffd27a;border-color:color-mix(in srgb,#ffc454 40%,transparent);}
+[dp-ws-detail-badges] [dp-ws-badge][data-kind="local"]{background:color-mix(in srgb,#5aaaff 20%,transparent);color:#9dcbff;border-color:color-mix(in srgb,#5aaaff 40%,transparent);}
+[dp-ws-detail-badges] [dp-ws-badge][data-kind="inuse"]{background:color-mix(in srgb,#40be82 20%,transparent);color:#7fe0b4;border-color:color-mix(in srgb,#40be82 40%,transparent);}
+[dp-ws-detail-name]{font-size:20px;line-height:26px;font-weight:600;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}
+[dp-ws-detail-short]{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;}
+[dp-ws-detail-by]{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;}
+[dp-ws-detail-by] a{color:var(--dsw-alias-brand-primary);text-decoration:none;}
+[dp-ws-detail-by] a:hover{text-decoration:underline;}
+[dp-ws-metarows]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:2px;}
+[dp-ws-metarow]{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:12px;line-height:18px;}
+[dp-ws-metak]{flex:none;width:32px;color:var(--dsw-alias-label-tertiary);}
+[dp-ws-metav]{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);}
+[dp-ws-compat]{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary);}
+[dp-ws-compat][data-bad]{color:var(--dsw-alias-state-warn-primary,#e6a23c);}
+[dp-ws-detail-actions]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;}
+[dp-ws-detail-actions] > [dp-btn]:first-child{flex:1 1 auto;min-width:120px;}
+[dp-ws-favbtn][data-on]{color:#ff7a93;border-color:color-mix(in srgb,#ff7a93 45%,transparent);}
+[dp-ws-favbtn][data-on] svg{fill:currentColor;}
+[dp-ws-detail-links]{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:2px;}
+[dp-ws-detail-hint]{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;}
+[dp-ws-dtabs]{display:flex;align-items:flex-end;gap:20px;border-bottom:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-dtab]{position:relative;border:0;background:0 0;padding:6px 1px 8px;cursor:pointer;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:13px;line-height:20px;}
+[dp-ws-dtab][data-on]{color:var(--dsw-alias-label-primary);font-weight:600;}
+[dp-ws-dtab][data-on]:after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--dsw-alias-label-primary);}
+[dp-ws-dtab]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}
+[dp-ws-md-wrap]{position:relative;color:var(--dsw-alias-label-primary);font-size:13px;line-height:21px;}
+[dp-ws-md-wrap]:not([data-open]){max-height:176px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent);}
+[dp-ws-md-wrap] [dp-ws-linkbtn]{margin-top:6px;color:var(--dsw-alias-brand-primary);}
+[dp-ws-md-h]{font-size:14px;line-height:20px;font-weight:600;margin:10px 0 4px;color:var(--dsw-alias-label-primary);}
+[dp-ws-md-p]{margin:0 0 8px;color:var(--dsw-alias-label-secondary);}
+[dp-ws-md-ul]{margin:0 0 8px;padding-left:18px;color:var(--dsw-alias-label-secondary);}
+[dp-ws-md-ul] li{margin:2px 0;}
+[dp-ws-md-img]{display:block;max-width:100%;border-radius:var(--dsw-radius-md);margin:6px 0;border:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-md-wrap] a{color:var(--dsw-alias-brand-primary);}
+[dp-ws-md-wrap] blockquote{margin:6px 0;padding:6px 10px;border-left:2px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-tertiary);font-size:12px;}
+[dp-ws-versions]{display:flex;flex-direction:column;gap:0;}
+[dp-ws-ver]{padding:10px 0;border-bottom:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-ver]:last-child{border-bottom:0;}
+[dp-ws-ver-head]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+[dp-ws-ver-num]{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);}
+[dp-ws-ver-date]{color:var(--dsw-alias-label-tertiary);font-size:11.5px;}
+[dp-ws-ver-body]{margin-top:4px;color:var(--dsw-alias-label-secondary);font-size:12.5px;line-height:19px;}
+[dp-ws-ver-body] [dp-ws-md-p]{margin:0 0 4px;}
+[dp-ws-kv]{display:flex;flex-direction:column;gap:0;}
+[dp-ws-kvrow]{display:flex;align-items:baseline;gap:12px;padding:7px 0;border-bottom:.5px solid var(--dsw-alias-border-l2);font-size:12.5px;line-height:19px;}
+[dp-ws-kvk]{flex:none;width:76px;color:var(--dsw-alias-label-tertiary);}
+[dp-ws-kvv]{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}
+[dp-ws-related]{display:flex;flex-direction:column;gap:8px;}
+[dp-ws-related-title]{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary);}
+[dp-ws-related-row]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+[dp-ws-rel]{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-width:0;padding:6px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);
+  background:var(--dsw-alias-bg-layer-1);color:inherit;font:inherit;text-align:left;cursor:pointer;}
+[dp-ws-rel]:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 40%,var(--dsw-alias-border-l2));}
+[dp-ws-rel-img]{flex:none;width:42px;height:42px;border-radius:8px;object-fit:cover;background:var(--dsw-alias-bg-base);}
+[dp-ws-rel-main]{min-width:0;display:flex;flex-direction:column;gap:1px;}
+[dp-ws-rel-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500;color:var(--dsw-alias-label-primary);}
+[dp-ws-rel-sub]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary);}
+/* ── 确认框 ── */
+[dp-ws-confirm-mask]{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:rgba(0,0,0,.52);backdrop-filter:blur(2px);}
+[dp-ws-confirm]{box-sizing:border-box;width:min(440px,100%);max-height:calc(100vh - 40px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px 18px;
+  border-radius:var(--dsw-radius-xl);border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-surface-raised,#1e2126));
+  box-shadow:0 24px 64px rgba(0,0,0,.45);animation:dp-ws-up2 .16s ease-out;}
+@keyframes dp-ws-up2{from{opacity:0;transform:translateY(8px) scale(.985);}to{opacity:1;transform:none;}}
+[dp-ws-confirm-title]{font-size:15px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary);}
+[dp-ws-confirm-item]{display:flex;align-items:center;gap:10px;min-width:0;}
+[dp-ws-confirm-img]{flex:none;width:56px;height:56px;border-radius:10px;object-fit:contain;padding:4px;
+  background:radial-gradient(circle at 40% 30%,rgba(86,190,255,.26),rgba(20,30,48,.9));border:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-confirm-name]{font-size:14px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[dp-ws-confirm-sub]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[dp-ws-confirm-src]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);}
+[dp-ws-confirm-note]{padding:7px 10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-tertiary);font-size:11.5px;line-height:17px;}
+[dp-ws-progress]{display:flex;flex-direction:column;gap:5px;}
+[dp-ws-progress-bar]{position:relative;height:4px;border-radius:999px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);}
+[dp-ws-progress-bar]:after{content:'';position:absolute;inset:0;width:42%;border-radius:999px;background:var(--dsw-alias-brand-primary);
+  animation:dp-ws-indet 1.15s ease-in-out infinite;}
+@keyframes dp-ws-indet{0%{transform:translateX(-110%);}100%{transform:translateX(260%);}}
+[dp-ws-progress-text]{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);}
+[dp-ws-check]{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer;}
+[dp-ws-check] input{accent-color:var(--dsw-alias-brand-primary);}
+[dp-ws-confirm-actions]{display:flex;justify-content:flex-end;gap:8px;margin-top:2px;}
+/* ── 已安装 / 收藏 / 投稿 ── */
+[dp-ws-pane]{display:flex;flex-direction:column;gap:10px;}
+[dp-ws-insthead]{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+[dp-ws-insthead-actions]{display:flex;align-items:center;gap:6px;}
+[dp-ws-instlist]{display:flex;flex-direction:column;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);
+  background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));overflow:hidden;}
+[dp-ws-inst]{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border-bottom:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-inst]:last-child{border-bottom:0;}
+[dp-ws-inst-img]{flex:none;width:52px;height:52px;border-radius:10px;object-fit:contain;padding:3px;
+  background:radial-gradient(circle at 40% 30%,rgba(86,190,255,.22),rgba(20,30,48,.9));border:.5px solid var(--dsw-alias-border-l2);}
+[dp-ws-inst-main]{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px;}
+[dp-ws-inst-name-row]{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;}
+[dp-ws-inst-name]{font-size:13.5px;font-weight:600;line-height:19px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
+[dp-ws-inst-name-row] [dp-ws-badge]{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2);backdrop-filter:none;}
+[dp-ws-inst-name-row] [dp-ws-badge][data-kind="inuse"]{background:color-mix(in srgb,#40be82 18%,transparent);color:#7fe0b4;border-color:color-mix(in srgb,#40be82 38%,transparent);}
+[dp-ws-inst-name-row] [dp-ws-badge][data-kind="update"]{background:color-mix(in srgb,#ff9650 18%,transparent);color:#ffb680;border-color:color-mix(in srgb,#ff9650 38%,transparent);}
+[dp-ws-inst-sub]{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[dp-ws-inst-actions]{flex:none;display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;}
+[dp-ws-unconfirm]{display:inline-flex;align-items:center;gap:5px;}
+[dp-ws-card-missing]{opacity:.82;}
+[dp-ws-card-missing] [dp-ws-cover]{filter:grayscale(.6);}
+/* 投稿 */
+[dp-ws-submit]{box-sizing:border-box;width:min(600px,100%);max-height:calc(100vh - 40px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:16px 18px;
+  border-radius:var(--dsw-radius-xl);border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-surface-raised,#1e2126));
+  box-shadow:0 24px 64px rgba(0,0,0,.45);}
+[dp-ws-submit-head]{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+[dp-ws-submit-title]{font-size:15px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary);}
+[dp-ws-form]{display:flex;flex-direction:column;gap:9px;}
+[dp-ws-form-row]{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+[dp-ws-field]{display:flex;flex-direction:column;gap:3px;min-width:0;}
+[dp-ws-field-label]{font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary);font-weight:500;}
+[dp-ws-field-hint]{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);}
+[dp-ws-field] [dp-input],[dp-ws-field] [dp-textarea]{height:32px;font-size:12.5px;}
+[dp-ws-field] [dp-textarea]{min-height:72px;height:auto;}
+[dp-ws-submit-actions]{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+[dp-ws-subs]{display:flex;flex-direction:column;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);overflow:hidden;}
+[dp-ws-subrow]{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:.5px solid var(--dsw-alias-border-l2);font-size:12px;line-height:18px;}
+[dp-ws-subrow]:last-child{border-bottom:0;}
+[dp-ws-subrow-main]{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);}
+[dp-ws-subrow-main] b{color:var(--dsw-alias-label-primary);font-weight:600;}
+[dp-ws-subok]{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--dsw-radius-md);
+  background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#2f9e6e) 10%,transparent);
+  border:.5px solid color-mix(in srgb,var(--dsw-alias-state-success-primary,#2f9e6e) 38%,transparent);font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-primary);}
+[dp-ws-subtext]{box-sizing:border-box;width:100%;min-height:92px;padding:8px 10px;border-radius:var(--dsw-radius-md);border:.5px solid var(--dsw-alias-border-l2);
+  background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:17px;resize:vertical;}
+/* 全屏看图 */
+[dp-ws-lightbox]{position:fixed;inset:0;z-index:1400;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.82);cursor:zoom-out;}
+[dp-ws-lightbox-img]{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.5);}
+@media (max-width:620px){
+  [dp-ws-detail-top]{flex-direction:column;}
+  [dp-ws-detail-media]{flex:0 0 auto;width:100%;max-width:280px;align-self:center;}
+  [dp-ws-hero]{flex-direction:column;align-items:flex-start;gap:10px;}
+  [dp-ws-hero-stage]{width:96px;height:96px;}
+  [dp-ws-related-row]{grid-template-columns:1fr;}
+  [dp-ws-form-row]{grid-template-columns:1fr;}
+}
+@media (prefers-reduced-motion:reduce){
+  [dp-ws] *, [dp-ws-mask] *, [dp-ws-confirm-mask] *, [dp-ws-lightbox] *{animation:none!important;transition:none!important;}
+}
 [dp-skin-search]{margin:8px 0 4px;}
 [dp-skin-name]{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;}
 [dp-skin-title-row]{display:flex;align-items:center;gap:8px;min-width:0;}
@@ -1241,215 +1573,812 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
     const writeSkinRecent = (ids) => {
       try { if (window.localStorage) window.localStorage.setItem(SKIN_RECENT_KEY, JSON.stringify((ids || []).slice(0, 20))) } catch { }
     }
-    /* ⭐ 2026-12-15 创意工坊（1.0）：浏览 / 安装 / 导出。
+    /* ⭐⭐ 2026-12-15 创意工坊 2.0：发现 / 详情 / 安装 / 已安装 / 收藏 / 投稿
      *
-     * 🔴 三条约束（改这里之前先看）：
-     *   ① **只在切到这个页签时才发请求**，绝不进 8 秒 pull() ——
-     *      否则面板会一直替主人请求 GitHub raw，国内网络下一直转圈。
-     *   ② 安装默认**不切换**当前形象（逛一圈工坊回来，桌上的鱼不该变了）。
-     *   ③ 连不上时显示「几分钟前的缓存 + 原因」，不给空白让人以为没内容。
+     * 🔴 四条约束（改这里之前先看）：
+     *   ① **只在切到工坊时才发请求**，绝不进 8 秒 pull()。
+     *   ② 安装默认**不切换**当前形象；勾了「装完立即换上」才切（走和「我的形象」同一套 skinUse）。
+     *   ③ 连不上：有缓存/本机内容就照常显示 + 顶部提示；没有就错误块 + 重试，不白屏。
+     *   ④ **不编数字**：没有下载量/评分就不显示，不放假数据、假评论。
      */
-    function WorkshopPanel({ onInstalled }) {
-      const [items, setItems] = React.useState([])
-      const [meta, setMeta] = React.useState(null)
-      const [msg, setMsg] = React.useState('')
-      const [loading, setLoading] = React.useState(true)
-      const [refreshing, setRefreshing] = React.useState(false)
-      const [q, setQ] = React.useState('')
-      const [tag, setTag] = React.useState('')
-      const [sort, setSort] = React.useState('newest')
-      const [detail, setDetail] = React.useState(null)
-      const [setCurrent, setSetCurrent] = React.useState(false)
-      const [busyId, setBusyId] = React.useState('')
-      const firstRun = React.useRef(true)
+    const WS_CATS = [
+      { id: 'all', label: '全部' }, { id: 'healing', label: '治愈' }, { id: 'funny', label: '搞怪' },
+      { id: 'anime', label: '二次元' }, { id: 'guofeng', label: '国风' }, { id: 'original', label: '原创' }, { id: 'other', label: '其他' },
+    ]
+    const WS_CAT_LABEL = { healing: '治愈', funny: '搞怪', anime: '二次元', guofeng: '国风', original: '原创', other: '其他' }
+    const WS_LICENSES = ['CC0', 'CC-BY-4.0', 'CC-BY-NC-4.0', 'All-Rights-Reserved']
+    const WS_FAV_KEY = 'dsh-deskpet-workshop-favorites-v1'
+    const WS_SUB_KEY = 'dsh-deskpet-workshop-submissions-v1'
+    const WS_ISSUE_URL = 'https://github.com/NEWJO123/dsh-deskpet-xiaoyu/issues/new?template=workshop-submit.yml'
+    /** 预览工具注入点：只在 tools/workshop-preview.mjs 里存在；真界面里是 null。 */
+    const WS_PV = (typeof window !== 'undefined' && window.__DSH_PET_WORKSHOP_PREVIEW__) || null
+    const wsFmtBytes = (n) => { const b = Number(n) || 0; if (!b) return ''; return b >= 1048576 ? (Math.round(b / 104857.6) / 10).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB' }
+    const wsFmtDate = (v) => { const s = String(v || ''); const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (m[2] + '-' + m[3]) : (s ? s.slice(0, 10) : '') }
+    const wsSafeImg = (u) => {
+      const s = String(u || '').trim()
+      if (!s) return ''
+      if (s.startsWith('/api/deskpet/pet/') && !s.includes('..')) return s
+      if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s
+      if (/^https:\/\//i.test(s)) return s
+      return ''
+    }
+    const wsSafeLink = (u) => (/^https:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '')
+    const readWsFavs = () => { try { const j = JSON.parse((window.localStorage && window.localStorage.getItem(WS_FAV_KEY)) || '{}'); return j && typeof j === 'object' && !Array.isArray(j) ? j : {} } catch { return {} } }
+    const writeWsFavs = (m) => { try { window.localStorage && window.localStorage.setItem(WS_FAV_KEY, JSON.stringify(m || {})) } catch { } }
+    const readWsSubs = () => { try { const j = JSON.parse((window.localStorage && window.localStorage.getItem(WS_SUB_KEY)) || '[]'); return Array.isArray(j) ? j : [] } catch { return [] } }
+    const writeWsSubs = (a) => { try { window.localStorage && window.localStorage.setItem(WS_SUB_KEY, JSON.stringify((a || []).slice(0, 50))) } catch { } }
+    const wsCopyText = async (text) => {
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true } } catch { }
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+        document.body.appendChild(ta); ta.select()
+        const ok = document.execCommand('copy'); ta.remove(); return ok
+      } catch { return false }
+    }
+    /** 行内 Markdown 子集：**粗体**、[文字](https 链接)、![图](https 图)。不安全的一律降级成纯文字。 */
+    const wsInline = (line, keyPrefix) => {
+      const out = []
+      const re = /(\*\*[^*]+\*\*|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\))/g
+      let last = 0, m, i = 0
+      while ((m = re.exec(line))) {
+        if (m.index > last) out.push(line.slice(last, m.index))
+        const tok = m[0]
+        if (tok.startsWith('**')) out.push(h('strong', { key: keyPrefix + 'b' + i }, tok.slice(2, -2)))
+        else if (tok.startsWith('![')) {
+          const mm = tok.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
+          const url = wsSafeImg(mm && mm[2])
+          if (url) out.push(h('img', { key: keyPrefix + 'i' + i, 'dp-ws-md-img': '', src: url, alt: (mm && mm[1]) || '', loading: 'lazy' }))
+          else out.push((mm && mm[1]) || '')
+        } else {
+          const mm = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+          const url = wsSafeLink(mm && mm[2])
+          if (url) out.push(h('a', { key: keyPrefix + 'a' + i, href: url, target: '_blank', rel: 'noreferrer noopener' }, mm[1]))
+          else out.push((mm && mm[1]) || tok)
+        }
+        last = m.index + tok.length; i++
+      }
+      if (last < line.length) out.push(line.slice(last))
+      return out
+    }
+    /** 长文渲染：标题 / 列表 / 引用 / 段落。不执行 HTML，不认脚本。 */
+    const wsMd = (text) => {
+      const src = String(text || '').replace(/\r\n?/g, '\n').trim()
+      if (!src) return null
+      const blocks = []
+      const lines = src.split('\n')
+      let list = []
+      const flush = () => { if (list.length) { blocks.push(h('ul', { key: 'ul' + blocks.length, 'dp-ws-md-ul': '' }, list)); list = [] } }
+      lines.forEach((raw, idx) => {
+        const line = raw.replace(/\s+$/, '')
+        if (!line.trim()) { flush(); return }
+        const hm = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/)
+        if (hm) { flush(); blocks.push(h('div', { key: 'h' + idx, 'dp-ws-md-h': '' }, wsInline(hm[2], 'h' + idx))); return }
+        const qm = line.match(/^\s*>\s?(.*)$/)
+        if (qm) { flush(); blocks.push(h('blockquote', { key: 'q' + idx }, wsInline(qm[1], 'q' + idx))); return }
+        const lm = line.match(/^\s*[-*]\s+(.+)$/)
+        if (lm) { list.push(h('li', { key: 'li' + idx }, wsInline(lm[1], 'li' + idx))); return }
+        flush()
+        blocks.push(h('p', { key: 'p' + idx, 'dp-ws-md-p': '' }, wsInline(line, 'p' + idx)))
+      })
+      flush()
+      return blocks
+    }
 
-      const load = async () => {
-        setLoading(true)
+    function WorkshopPanel({ onInstalled, onUse, skins }) {
+      const PV = WS_PV || {}
+      const [tab, setTab] = React.useState(PV.tab || 'home')
+      const [items, setItems] = React.useState(Array.isArray(PV.items) ? PV.items : [])
+      const [meta, setMeta] = React.useState(PV.meta || null)
+      const [loading, setLoading] = React.useState(PV.loading !== undefined ? Boolean(PV.loading) : !WS_PV)
+      const [refreshing, setRefreshing] = React.useState(false)
+      const [error, setError] = React.useState(PV.error || '')
+      const [q, setQ] = React.useState(PV.q || '')
+      const [category, setCategory] = React.useState(PV.category || 'all')
+      const [selTags, setSelTags] = React.useState(Array.isArray(PV.selTags) ? PV.selTags : [])
+      const [sort, setSort] = React.useState(PV.sort || 'recommend')
+      const [tagOpen, setTagOpen] = React.useState(Boolean(PV.tagOpen))
+      const [shown, setShown] = React.useState(PV.shown || 12)
+      const [heroIdx, setHeroIdx] = React.useState(PV.heroIdx || 0)
+      const [detailId, setDetailId] = React.useState(PV.detailId || '')
+      const [detailTab, setDetailTab] = React.useState(PV.detailTab || 'intro')
+      const [shotIdx, setShotIdx] = React.useState(PV.shotIdx || 0)
+      const [descOpen, setDescOpen] = React.useState(Boolean(PV.descOpen))
+      const [lightbox, setLightbox] = React.useState(PV.lightbox || '')
+      const [confirmId, setConfirmId] = React.useState(PV.confirmId || '')
+      const [setCurrent, setSetCurrent] = React.useState(Boolean(PV.setCurrent))
+      const [installing, setInstalling] = React.useState(PV.installing || '')
+      const [installErr, setInstallErr] = React.useState(PV.installErr || '')
+      const [toast, setToast] = React.useState(PV.toast || null)
+      const [installed, setInstalled] = React.useState(Array.isArray(PV.installed) ? PV.installed : [])
+      const [installedLoading, setInstalledLoading] = React.useState(false)
+      const [installedErr, setInstalledErr] = React.useState('')
+      const [checking, setChecking] = React.useState(false)
+      const [busyId, setBusyId] = React.useState('')
+      const [confirmUn, setConfirmUn] = React.useState('')
+      const [favs, setFavs] = React.useState(PV.favs && typeof PV.favs === 'object' ? PV.favs : readWsFavs())
+      const [submitOpen, setSubmitOpen] = React.useState(Boolean(PV.submitOpen))
+      const [submitTab, setSubmitTab] = React.useState(PV.submitTab || 'form')
+      const [submitSkinId, setSubmitSkinId] = React.useState(PV.submitSkinId || '')
+      const [submitForm, setSubmitForm] = React.useState(PV.submitForm || { name: '', version: '1.0.0', author: '', shortDescription: '', description: '', category: 'other', tags: '', license: 'All-Rights-Reserved' })
+      const [submitMsg, setSubmitMsg] = React.useState('')
+      const [mySubs, setMySubs] = React.useState(readWsSubs())
+      const [subDone, setSubDone] = React.useState(PV.subDone || null)
+
+      const say = (text, kind) => setToast({ id: Date.now(), text, kind: kind || 'ok' })
+
+      const loadList = async ({ force = false, silent = false } = {}) => {
+        if (!silent) setLoading(true)
         try {
-          const qs = new URLSearchParams({ q, tag, sort }).toString()
-          const r = await jget('/pet/workshop/list?' + qs)
+          const r = await jget('/pet/workshop/list' + (force ? '?force=1' : ''))
           if (!r || r.ok === false) throw new Error((r && r.error) || '列表没读到')
           setItems(Array.isArray(r.items) ? r.items : [])
           setMeta(r)
-          setMsg('')
+          setError('')
         } catch (e) {
-          setItems([])
-          setMsg('工坊没打开：' + String((e && e.message) || e))
-        } finally { setLoading(false) }
+          const msg = String((e && e.message) || e)
+          if (silent) setMeta((m) => (m ? { ...m, stale: true, reason: msg } : m))
+          else { setError(msg); setItems([]); setMeta(null) }
+        } finally { if (!silent) setLoading(false) }
       }
-      React.useEffect(() => { load() }, [])
-      /* 搜索/标签/排序变化后 300ms 再查（别每敲一个字都发请求）。 */
-      React.useEffect(() => {
-        if (firstRun.current) { firstRun.current = false; return }
-        const t = setTimeout(() => { load() }, 300)
-        return () => clearTimeout(t)
-      }, [q, tag, sort])
-
-      const doInstall = async (it, force) => {
-        setBusyId(it.id); setMsg('')
+      const loadInstalled = async ({ force = false, silent = false } = {}) => {
+        if (!silent) setInstalledLoading(true)
         try {
-          const r = await jpost('/pet/workshop/install', { id: it.id, force: Boolean(force), setCurrent })
+          const r = await jget('/pet/workshop/installed' + (force ? '?force=1' : ''))
+          if (!r || r.ok === false) throw new Error((r && r.error) || '已安装列表没读到')
+          const list = Array.isArray(r.items) ? r.items : []
+          setInstalled(list); setInstalledErr('')
+          return list
+        } catch (e) { setInstalledErr(String((e && e.message) || e)); return null }
+        finally { if (!silent) setInstalledLoading(false) }
+      }
+      React.useEffect(() => { loadList(); loadInstalled() }, [])
+      React.useEffect(() => { if (tab === 'installed') loadInstalled() }, [tab])
+      React.useEffect(() => {
+        if (!toast) return
+        const t = setTimeout(() => setToast(null), 3600)
+        return () => clearTimeout(t)
+      }, [toast])
+      React.useEffect(() => {
+        const n = meta && Array.isArray(meta.featuredItems) ? meta.featuredItems.length : 0
+        if (n < 2) return
+        const t = setInterval(() => setHeroIdx((i) => (i + 1) % n), 5200)
+        return () => clearInterval(t)
+      }, [meta && meta.featuredItems ? meta.featuredItems.length : 0])
+      React.useEffect(() => {
+        const onKey = (e) => {
+          if (e.key !== 'Escape') return
+          if (lightbox) { setLightbox(''); return }
+          if (submitOpen) { setSubmitOpen(false); return }
+          if (confirmId && !installing) { setConfirmId(''); setInstallErr(''); return }
+          if (detailId) { setDetailId(''); setLightbox(''); setDetailTab('intro'); setShotIdx(0) }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }, [lightbox, submitOpen, confirmId, installing, detailId])
+
+      /* ── 派生数据（直接算，不用 memo，省得 hooks 顺序出错） ── */
+      const featured = (meta && Array.isArray(meta.featuredItems)) ? meta.featuredItems : []
+      const featuredLen = featured.length
+      const hero = featuredLen ? featured[heroIdx % featuredLen] : null
+      const facets = (meta && meta.facets) || {}
+      const catFacets = Array.isArray(facets.categories) ? facets.categories : []
+      const tagFacets = Array.isArray(facets.tags) ? facets.tags : []
+      const qTokens = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const textHit = (it) => {
+        if (!qTokens.length) return true
+        const hay = [it.name, it.author, (it.tags || []).join(' '), it.shortDescription, WS_CAT_LABEL[it.category] || ''].join(' ').toLowerCase()
+        return qTokens.every((t) => hay.includes(t))
+      }
+      const view = items.filter((it) => {
+        if (category !== 'all' && it.category !== category) return false
+        if (selTags.length && !selTags.some((t) => (it.tags || []).includes(t))) return false
+        return textHit(it)
+      })
+      if (sort === 'name') view.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN'))
+      else if (sort === 'recommend') view.sort((a, b) => (Number(b.featured) - Number(a.featured)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || String(a.name).localeCompare(String(b.name), 'zh-CN'))
+      else view.sort((a, b) => String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || '')) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      const hasFilter = Boolean(String(q || '').trim() || category !== 'all' || selTags.length)
+      const showHero = !hasFilter && Boolean(hero) && !loading && !error
+      const visible = view.slice(0, shown)
+      const detail = detailId ? (items.find((x) => x.id === detailId) || null) : null
+      const confirmItem = confirmId ? (items.find((x) => x.id === confirmId) || null) : null
+      const shots = detail ? ((Array.isArray(detail.screenshots) && detail.screenshots.length) ? detail.screenshots : (detail.previewUrl ? [{ url: detail.previewUrl, caption: '' }] : [])) : []
+      const shot = shots.length ? shots[Math.min(shotIdx, shots.length - 1)] : null
+      const related = detail ? items.filter((it) => it.id !== detail.id && !it.blocked)
+        .map((it) => ({ it, score: (it.category === detail.category ? 2 : 0) + (it.tags || []).filter((t) => (detail.tags || []).includes(t)).length }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || String(b.it.updatedAt || '').localeCompare(String(a.it.updatedAt || '')))
+        .slice(0, 3).map((x) => x.it) : []
+      const favList = Object.values(favs).map((f) => {
+        const live = items.find((x) => x.id === f.id)
+        return live || { ...f, missing: Boolean(meta) && !loading }
+      })
+      const submitSkins = (skins && Array.isArray(skins.skins) ? skins.skins : []).filter((s) => s && !s.builtin)
+
+      /* ── 动作 ── */
+      const openDetail = (it) => {
+        if (!it || it.missing) return
+        setDetailId(it.id); setDetailTab('intro'); setShotIdx(0); setDescOpen(false)
+      }
+      const closeDetail = () => { setDetailId(''); setLightbox(''); setDetailTab('intro'); setShotIdx(0); setDescOpen(false) }
+      const openConfirm = (it) => {
+        if (!it) return
+        setConfirmId(it.id); setInstallErr(''); setSetCurrent(false)
+      }
+      const closeConfirm = () => { if (installing) return; setConfirmId(''); setInstallErr('') }
+      const refreshAfterChange = async () => {
+        try { onInstalled && onInstalled() } catch { /* 刷新外部列表失败不影响结果 */ }
+        await Promise.all([loadList({ silent: true }), loadInstalled({ silent: true })])
+      }
+      const doInstall = async (it, force, setCur) => {
+        if (!it || installing) return
+        setInstalling(it.id); setInstallErr('')
+        try {
+          const r = await jpost('/pet/workshop/install', { id: it.id, force: Boolean(force), setCurrent: Boolean(setCur) })
           if (!r || !r.ok) throw new Error((r && r.error) || '装不上，后端没给原因')
-          setMsg('装好了：' + it.name + '（v' + it.version + '）'
-            + (setCurrent ? '，已经换成这张' : '，在「我的形象」里能找到'))
-          setDetail(null)
-          try { onInstalled && onInstalled() } catch { /* 刷新外部列表失败不影响安装 */ }
-          await load()
-        } catch (e) { setMsg('安装失败：' + String((e && e.message) || e)) }
+          if (setCur && onUse) {
+            try { await onUse({ id: it.id, name: it.name }) } catch { /* 装好了但切换失败：下面刷新会显示实际状态 */ }
+          }
+          setConfirmId('')
+          await refreshAfterChange()
+          say('装好了：' + it.name + '（v' + it.version + '）' + (setCur ? '，已经换上' : '，在「我的形象」里能找到'))
+        } catch (e) {
+          setInstallErr(String((e && e.message) || e))
+        } finally { setInstalling('') }
+      }
+      const doUse = async (it) => {
+        if (!it || busyId || !onUse) return
+        setBusyId(it.id)
+        try {
+          const ok = await onUse({ id: it.id, name: it.name })
+          if (ok === false) throw new Error('没换成，看看「我的形象」里的提示')
+          await refreshAfterChange()
+          say('换好了：' + it.name)
+        } catch (e) { say('没换成：' + String((e && e.message) || e), 'err') }
         finally { setBusyId('') }
       }
-
       const doRefresh = async () => {
-        setRefreshing(true); setMsg('')
+        setRefreshing(true)
         try {
           const r = await jpost('/pet/workshop/refresh', {})
-          if (r && r.ok) setMsg('刷新好了，一共 ' + r.itemCount + ' 张')
-          else setMsg('没刷新成：' + String((r && (r.reason || r.error)) || '原因不明'))
-          await load()
-        } catch (e) { setMsg('刷新失败：' + String((e && e.message) || e)) }
+          if (!r || r.ok === false) say('没刷新成：' + String((r && (r.reason || r.error)) || '原因不明'), 'err')
+          else say('刷新好了：共 ' + r.itemCount + ' 张' + (r.localCount ? '（含本机 ' + r.localCount + ' 张）' : ''))
+          await Promise.all([loadList({ silent: true }), loadInstalled({ silent: true })])
+        } catch (e) { say('刷新失败：' + String((e && e.message) || e), 'err') }
         finally { setRefreshing(false) }
       }
-
-      /* 导出：同源 fetch 拿二进制 → blob 下载（不走 window.open，WebView 里会被拦）。 */
-      const doExport = async (id) => {
+      const doUninstall = async (it) => {
+        if (!it || busyId) return
+        setBusyId(it.id)
         try {
-          setMsg('正在打包…')
-          const r = await fetch(API + '/pet/workshop/export?id=' + encodeURIComponent(id))
-          const ct = (r.headers.get('content-type') || '').toLowerCase()
-          if (ct.indexOf('json') >= 0) {
-            const j = await r.json().catch(() => ({}))
-            throw new Error((j && j.error) || '打包失败')
+          const r = await jpost('/pet/workshop/uninstall', { id: it.id })
+          if (!r || !r.ok) throw new Error((r && r.error) || '卸载失败')
+          setConfirmUn('')
+          await refreshAfterChange()
+          say('卸载了：' + it.name)
+        } catch (e) { say('没卸成：' + String((e && e.message) || e), 'err') }
+        finally { setBusyId('') }
+      }
+      const doCheckUpdates = async () => {
+        if (checking) return
+        setChecking(true)
+        try {
+          const list = await loadInstalled({ force: true })
+          if (list) {
+            const n = list.filter((x) => x.hasUpdate).length
+            say(n ? ('检查完了：' + n + ' 个有新版本') : '检查完了：都是最新的')
           }
+        } finally { setChecking(false) }
+      }
+      const toggleFav = (it) => {
+        if (!it) return
+        setFavs((prev) => {
+          const next = { ...prev }
+          if (next[it.id]) delete next[it.id]
+          else next[it.id] = {
+            id: it.id, name: it.name, author: it.author || '', version: it.version || '', previewUrl: it.previewUrl || '',
+            shortDescription: it.shortDescription || '', category: it.category || 'other', tags: it.tags || [], bytes: it.bytes || 0, savedAt: Date.now(),
+          }
+          writeWsFavs(next)
+          return next
+        })
+      }
+      const removeFav = (id) => setFavs((prev) => { const next = { ...prev }; delete next[id]; writeWsFavs(next); return next })
+      const shareItem = async (it) => {
+        if (!it) return
+        const text = [it.name + ' · ' + (it.shortDescription || '桌宠形象'), '作者：' + (it.author || '匿名') + ' · v' + (it.version || '1.0.0'), '来自桌宠创意工坊（dsh-deskpet-xiaoyu）'].join('\n')
+        const ok = await wsCopyText(text)
+        say(ok ? '分享文案已复制，去粘给朋友吧' : '复制没成功，手动截个图吧', ok ? 'ok' : 'err')
+      }
+      const openSubmit = () => {
+        const first = submitSkins[0]
+        setSubmitOpen(true); setSubmitTab('form'); setSubmitMsg(''); setSubDone(null)
+        if (!submitSkinId) setSubmitSkinId(first ? first.id : '')
+        setSubmitForm((f) => ({
+          ...f,
+          name: f.name || (first ? first.name || '' : ''),
+          version: f.version || '1.0.0',
+          author: f.author || (first ? first.author || '' : ''),
+        }))
+      }
+      const pickSubmitSkin = (id) => {
+        setSubmitSkinId(id)
+        const s = submitSkins.find((x) => x.id === id)
+        if (s) setSubmitForm((f) => ({ ...f, name: s.name || f.name, author: s.author || f.author }))
+      }
+      const doSubmit = async () => {
+        const s = submitSkins.find((x) => x.id === submitSkinId)
+        if (!s) { setSubmitMsg('先选一张本机形象'); return }
+        const name = String(submitForm.name || '').trim()
+        const version = String(submitForm.version || '').trim()
+        if (!name) { setSubmitMsg('先给作品起个名字'); return }
+        if (!/^\d+(\.\d+){0,3}$/.test(version)) { setSubmitMsg('版本号写成数字，比如 1.0.0'); return }
+        setSubmitMsg('正在打包…')
+        try {
+          const qs = new URLSearchParams({ id: s.id, name, version, author: String(submitForm.author || '').trim() }).toString()
+          const r = await fetch(API + '/pet/workshop/export?' + qs, { credentials: 'same-origin' })
+          const ct = (r.headers.get('content-type') || '').toLowerCase()
+          if (ct.indexOf('json') >= 0) { const j = await r.json().catch(() => ({})); throw new Error((j && j.error) || '打包失败') }
           const buf = await r.arrayBuffer()
           const a = document.createElement('a')
           a.href = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }))
-          a.download = id + '.dshpet'
-          document.body.appendChild(a)
-          a.click()
-          a.remove()
+          a.download = s.id + '-' + version + '.dshpet'
+          document.body.appendChild(a); a.click(); a.remove()
           setTimeout(() => { try { URL.revokeObjectURL(a.href) } catch { } }, 4000)
-          setMsg('导出好了：' + id + '.dshpet（' + (Math.round(buf.byteLength / 104857.6) / 10) + 'MB）')
-        } catch (e) { setMsg('导出失败：' + String((e && e.message) || e)) }
+          const rec = {
+            key: Date.now(), skinId: s.id, name, version, author: String(submitForm.author || '').trim(),
+            category: submitForm.category || 'other', tags: submitForm.tags || '', license: submitForm.license || 'All-Rights-Reserved',
+            shortDescription: submitForm.shortDescription || '', description: submitForm.description || '',
+            at: Date.now(), status: '等待上架', bytes: buf.byteLength,
+          }
+          const next = [rec, ...mySubs].slice(0, 50)
+          setMySubs(next); writeWsSubs(next); setSubDone(rec); setSubmitTab('done'); setSubmitMsg('')
+        } catch (e) { setSubmitMsg('没打成包：' + String((e && e.message) || e)) }
+      }
+      const subText = (rec) => {
+        if (!rec) return ''
+        return [
+          '【创意工坊投稿】' + rec.name + ' v' + rec.version,
+          '作者：' + (rec.author || '（未填）'),
+          '分类：' + (WS_CAT_LABEL[rec.category] || '其他'),
+          '标签：' + (rec.tags || '（无）'),
+          '许可：' + (rec.license || 'All-Rights-Reserved'),
+          '一句话：' + (rec.shortDescription || '（未填）'),
+          '',
+          '介绍：',
+          rec.description || '（未填）',
+          '',
+          '附件：把刚才下载的 .dshpet 包拖进这里；有展示图也一起贴上。',
+        ].join('\n')
+      }
+      const copySub = async (rec) => {
+        const ok = await wsCopyText(subText(rec))
+        say(ok ? '投稿文案已复制' : '复制没成功，手动复制下面的文字吧', ok ? 'ok' : 'err')
+      }
+      const openIssue = (rec) => {
+        if (!rec) return
+        const url = WS_ISSUE_URL + '&title=' + encodeURIComponent('[工坊投稿] ' + rec.name + ' v' + rec.version)
+        try { window.open(url, '_blank', 'noreferrer') } catch { say('打不开浏览器，手动去 GitHub 新建 Issue 选「创意工坊投稿」', 'err') }
       }
 
-      const stateText = { install: '安装', update: '更新', installed: '已安装', blocked: '已下架', tooNew: '要新插件' }
-      const tagPool = [...new Set(items.flatMap((x) => (Array.isArray(x.tags) ? x.tags : [])))].slice(0, 12)
-      const sizeText = (b) => (b > 0 ? (Math.round(b / 104857.6) / 10) + 'MB' : '')
-      const cardBtn = (it) => {
-        if (it.installState === 'blocked') return h('span', { 'dp-ws-sub': '' }, '已下架')
-        if (it.installState === 'tooNew') return h('span', { 'dp-ws-sub': '' }, '要更新插件')
-        const busy = busyId === it.id
-        return h('button', {
-          'dp-btn': '', 'data-size': 'sm', disabled: busy,
-          onClick: (e) => { e.stopPropagation(); doInstall(it, it.installState !== 'install') },
-        }, busy ? '安装中…' : (it.installState === 'installed' ? '重装' : (it.installState === 'update' ? '更新' : '安装')))
-      }
-
-      const banner = (() => {
-        if (!meta) return null
-        if (meta.stale) {
-          const mins = Number(meta.staleMinutes) || 0
-          const source = meta.source === 'bundled' ? '内置清单（还没连上过工坊）' : (mins + ' 分钟前的缓存')
-          return h('div', { 'dp-ws-banner': '' },
-            '工坊连不上，下面是' + source + (meta.reason ? '：' + meta.reason : '')
-            + '。点「刷新」再试一次。')
+      /* ── 小部件 ── */
+      const stateOf = (it) => (it && it.installState) || 'install'
+      const actionBtn = (it, size) => {
+        const st = stateOf(it)
+        const sz = size || 'sm'
+        if (st === 'blocked') return h('button', { 'dp-btn': '', 'data-size': sz, disabled: true }, '已下架')
+        if (st === 'tooNew') return h('button', { 'dp-btn': '', 'data-size': sz, disabled: true }, '要更新插件')
+        if (installing === it.id) return h('button', { 'dp-btn': '', 'data-size': sz, variant: 'primary', disabled: true }, '安装中…')
+        if (st === 'update') return h('button', { 'dp-btn': '', 'data-size': sz, variant: 'primary', onClick: (e) => { e && e.stopPropagation && e.stopPropagation(); openConfirm(it) } }, '更新')
+        if (st === 'installed') {
+          if (it.isCurrent) return h('button', { 'dp-btn': '', 'data-size': sz, disabled: true, icon: I.check() }, '正在使用')
+          return h('button', { 'dp-btn': '', 'data-size': sz, disabled: busyId === it.id, onClick: (e) => { e && e.stopPropagation && e.stopPropagation(); doUse(it) } }, busyId === it.id ? '换装中…' : '换上')
         }
-        if (meta.source === 'cache') return h('div', { 'dp-ws-banner': '' }, '显示的是缓存（' + (Number(meta.cacheAgeMinutes) || 0) + ' 分钟前拉的）。')
-        return null
-      })()
+        return h('button', { 'dp-btn': '', 'data-size': sz, variant: 'primary', onClick: (e) => { e && e.stopPropagation && e.stopPropagation(); openConfirm(it) } }, '安装')
+      }
+      const badges = (it, extra) => h('div', { 'dp-ws-badges': '', style: extra ? { position: 'static', maxWidth: 'none' } : undefined },
+        it.featured ? h('span', { 'dp-ws-badge': '', 'data-kind': 'featured' }, '精选') : null,
+        it.local ? h('span', { 'dp-ws-badge': '', 'data-kind': 'local' }, '本机') : null,
+        stateOf(it) === 'update' ? h('span', { 'dp-ws-badge': '', 'data-kind': 'update' }, '可更新') : null,
+        (stateOf(it) === 'installed' && it.isCurrent) ? h('span', { 'dp-ws-badge': '', 'data-kind': 'inuse' }, '使用中') : null,
+        it.blocked ? h('span', { 'dp-ws-badge': '', 'data-kind': 'off' }, '已下架') : null)
+      const coverImg = (it, cls, alt) => {
+        const src = wsSafeImg(it.previewUrl)
+        if (!src) return h('div', { 'dp-ws-cover-empty': '' }, '暂无封面')
+        return h('img', {
+          [cls]: '', src, alt: alt || it.name || '形象预览', loading: 'lazy',
+          onError: (e) => { try { e.currentTarget.style.display = 'none' } catch { } },
+        })
+      }
+      const cardNode = (it) => {
+        const fav = Boolean(favs[it.id])
+        const cat = WS_CAT_LABEL[it.category] || '其他'
+        if (it.missing) {
+          return h('div', { key: it.id, 'dp-ws-card': '', 'dp-ws-card-missing': '' },
+            h('div', { 'dp-ws-cover': '', 'data-cat': 'other' },
+              coverImg(it, 'dp-ws-cover-img'),
+              h('div', { 'dp-ws-badges': '' }, h('span', { 'dp-ws-badge': '', 'data-kind': 'off' }, '已下架'))),
+            h('div', { 'dp-ws-body': '' },
+              h('div', { 'dp-ws-name': '' }, it.name || it.id),
+              h('div', { 'dp-ws-desc': '' }, '这张已经不在工坊里了，收藏还留着。'),
+              h('div', { 'dp-ws-foot': '' },
+                h('span', { 'dp-ws-footmeta': '' }, '已下架'),
+                h('button', { 'dp-btn': '', 'data-size': 'sm', onClick: (e) => { e.stopPropagation(); removeFav(it.id) } }, '移除'))))
+        }
+        return h('div', {
+          key: it.id, 'dp-ws-card': '', role: 'button', tabIndex: 0,
+          onClick: () => openDetail(it),
+          onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(it) } },
+        },
+          h('div', { 'dp-ws-cover': '', 'data-cat': it.category || 'other' },
+            coverImg(it, 'dp-ws-cover-img'),
+            badges(it),
+            h('button', {
+              'dp-ws-fav': '', type: 'button', 'data-on': fav ? '' : undefined,
+              'aria-label': fav ? '取消收藏' : '收藏', title: fav ? '取消收藏' : '收藏',
+              onClick: (e) => { e.stopPropagation(); toggleFav(it) },
+            }, I.heart())),
+          h('div', { 'dp-ws-body': '' },
+            h('div', { 'dp-ws-name': '' }, it.name || it.id),
+            h('div', { 'dp-ws-desc': '' }, it.shortDescription || '作者还没写简介'),
+            h('div', { 'dp-ws-by': '' },
+              h('span', { 'dp-ws-avatar': '' }, String(it.author || '工').slice(0, 1)),
+              h('span', { 'dp-ws-author': '' }, it.author || '匿名作者'),
+              h('span', { 'dp-ws-dot': '' }, '·'),
+              h('span', { 'dp-ws-cat': '' }, cat)),
+            (it.tags && it.tags.length) ? h('div', { 'dp-ws-tags': '' }, it.tags.slice(0, 3).map((t) => h('span', { key: t, 'dp-ws-tag': '' }, t))) : null,
+            h('div', { 'dp-ws-foot': '' },
+              h('div', { 'dp-ws-footmeta': '' }, 'v' + String(it.version || '') + (it.bytes ? ' · ' + wsFmtBytes(it.bytes) : '')),
+              actionBtn(it, 'sm'))))
+      }
+      const skeleton = () => h('div', { 'dp-ws-grid': '' }, [0, 1, 2, 3, 4, 5].map((i) => h('div', { key: 'sk' + i, 'dp-ws-skel': '' },
+        h('div', { 'dp-ws-skel-cover': '' }),
+        h('div', { 'dp-ws-skel-body': '' },
+          h('div', { 'dp-ws-skel-line': '', style: { width: '58%' } }),
+          h('div', { 'dp-ws-skel-line': '', style: { width: '92%' } }),
+          h('div', { 'dp-ws-skel-line': '', style: { width: '74%' } }),
+          h('div', { 'dp-ws-skel-line': '', style: { width: '46%', height: '20px', marginTop: '4px' } })))))
+      const emptyBox = (icon, title, sub, action) => h('div', { 'dp-ws-empty': '' },
+        h('div', { 'dp-ws-empty-icon': '' }, icon),
+        h('div', { 'dp-ws-empty-title': '' }, title),
+        h('div', { 'dp-ws-empty-sub': '' }, sub),
+        action || null)
+      const errorBox = (title, detail, retry) => h('div', { 'dp-ws-empty': '' },
+        h('div', { 'dp-ws-empty-icon': '' }, I.x()),
+        h('div', { 'dp-ws-empty-title': '' }, title),
+        h('div', { 'dp-ws-empty-sub': '' }, detail || '再试一次；一直不行就告诉小鱼。'),
+        h('button', { 'dp-btn': '', variant: 'primary', icon: I.refresh(), onClick: retry }, '重试'))
+      const clearFilters = () => { setQ(''); setCategory('all'); setSelTags([]); setShown(12) }
 
-      const detailModal = !detail ? null : h('div', {
-        'dp-modal': '', role: 'dialog', 'aria-modal': 'true',
-        onClick: (e) => { if (e.target === e.currentTarget) setDetail(null) },
-      },
-        h('div', { 'dp-modal-card': '', 'dp-skin-modal': '' },
-          h('div', { 'dp-modal-head': '' },
-            h('div', { 'dp-title': '' }, String(detail.name || detail.id)),
-            h('button', {
-              'dp-btn': '', 'data-size': 'sm', icon: I.x(), title: '关闭', 'aria-label': '关闭',
-              onClick: () => setDetail(null),
-            })),
-          h('div', { 'dp-ws-grid': '', style: { maxHeight: '38vh' } },
-            detail.previewUrl
-              ? h('img', { 'dp-ws-img': '', src: detail.previewUrl, alt: detail.name })
-              : h('div', { 'dp-ws-img': '', 'data-empty': '' }, '无预览图')),
-          h('div', { 'dp-sub': '' },
-            'v' + String(detail.version || '') + (detail.author ? ' · 作者 ' + detail.author : '')
-            + (detail.canvas ? ' · 画布 ' + detail.canvas : '')
-            + (detail.bytes ? ' · ' + sizeText(detail.bytes) : '')
-            + (detail.license ? ' · ' + detail.license : '')),
-          detail.tags && detail.tags.length
-            ? h('div', { 'dp-ws-tags': '', style: { margin: '6px 0' } }, detail.tags.map((t) => h('span', { key: t, 'dp-ws-tag': '' }, t)))
-            : null,
-          detail.description ? h('div', { 'dp-sub': '' }, detail.description) : null,
-          detail.minPluginVersion ? h('div', { 'dp-sub': '' }, '需要桌宠插件 ≥ ' + detail.minPluginVersion) : null,
-          h('label', { 'dp-sub': '', style: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px' } },
+      /* ── 精选横幅 ── */
+      const heroNode = (!showHero || !hero) ? null : h('div', { 'dp-ws-hero': '', 'data-cat': hero.category || 'other' },
+        featuredLen > 1 ? h('button', { 'dp-ws-hero-arrow': '', 'data-dir': 'prev', type: 'button', 'aria-label': '上一张精选', onClick: () => setHeroIdx((i) => (i - 1 + featuredLen) % featuredLen) }, '‹') : null,
+        featuredLen > 1 ? h('button', { 'dp-ws-hero-arrow': '', 'data-dir': 'next', type: 'button', 'aria-label': '下一张精选', onClick: () => setHeroIdx((i) => (i + 1) % featuredLen) }, '›') : null,
+        h('div', { 'dp-ws-hero-stage': '' },
+          hero.previewUrl ? h('img', { src: wsSafeImg(hero.previewUrl), alt: hero.name, onError: (e) => { try { e.currentTarget.style.display = 'none' } catch { } } }) : h('span', { 'dp-ws-cover-empty': '' }, '暂无封面')),
+        h('div', { 'dp-ws-hero-main': '' },
+          h('div', { 'dp-ws-hero-kicker': '' }, I.spark(), '本周精选'),
+          h('div', { 'dp-ws-hero-name': '' }, hero.name),
+          h('div', { 'dp-ws-hero-desc': '' }, hero.shortDescription || '作者还没写简介'),
+          h('div', { 'dp-ws-hero-meta': '' }, [WS_CAT_LABEL[hero.category] || '其他', '作者 ' + (hero.author || '匿名'), 'v' + (hero.version || '1.0.0'), hero.bytes ? wsFmtBytes(hero.bytes) : ''].filter(Boolean).join(' · ')),
+          h('div', { 'dp-ws-hero-actions': '' },
+            h('button', { 'dp-ws-hero-ghost': '', type: 'button', onClick: () => openDetail(hero) }, '查看详情'),
+            actionBtn(hero, 'sm'))),
+        featuredLen > 1 ? h('div', { 'dp-ws-hero-dots': '' }, featured.map((f, i) => h('button', {
+          key: f.id, type: 'button', 'dp-ws-hero-dot': '', 'data-on': (heroIdx % featuredLen) === i ? '' : undefined,
+          'aria-label': '第 ' + (i + 1) + ' 张精选', onClick: () => setHeroIdx(i),
+        }))) : null)
+
+      /* ── 发现页 ── */
+      const homePane = h('div', { 'dp-ws-pane': '' },
+        heroNode,
+        h('div', { 'dp-ws-cats': '', role: 'tablist', 'aria-label': '分类' },
+          WS_CATS.map((c) => {
+            const n = c.id === 'all' ? items.length : (catFacets.find((x) => x.id === c.id) || {}).count || 0
+            if (c.id !== 'all' && !n) return null
+            return h('button', {
+              key: c.id, type: 'button', 'dp-ws-cat': '', role: 'tab', 'aria-selected': category === c.id ? 'true' : 'false',
+              'data-on': category === c.id ? '' : undefined,
+              onClick: () => { setCategory(c.id); setShown(12) },
+            }, c.label, n ? h('span', { 'dp-ws-cat-n': '' }, String(n)) : null)
+          })),
+        h('div', { 'dp-ws-toolbar': '' },
+          h('div', { 'dp-ws-search': '' },
+            h('span', { 'dp-ws-search-ico': '' }, I.search()),
             h('input', {
-              type: 'checkbox', checked: setCurrent,
-              onChange: (e) => setSetCurrent(e.target.checked),
+              'dp-input': '', value: q, placeholder: '搜形象、作者、标签…', 'aria-label': '搜索形象',
+              onChange: (e) => { setQ(e.target.value); setShown(12) },
             }),
-            '装完顺便换成这张（默认不换）'),
-          h('div', { 'dp-ws-actions': '' },
+            q ? h('button', { 'dp-ws-search-clear': '', type: 'button', 'aria-label': '清空搜索', title: '清空搜索', onClick: () => { setQ(''); setShown(12) } }, I.x()) : null),
+          h('div', { 'dp-ws-tagwrap': '' },
             h('button', {
-              'dp-btn': '', variant: 'primary', disabled: busyId === detail.id,
-              onClick: () => doInstall(detail, detail.installState !== 'install'),
-            }, busyId === detail.id ? '安装中…' : (detail.installState === 'installed' ? '重新安装' : (detail.installState === 'update' ? '更新到 v' + detail.version : '安装这张'))),
-            detail.installState === 'installed' || detail.installState === 'update'
-              ? h('button', { 'dp-btn': '', onClick: () => doExport(detail.id) }, '导出成 .dshpet')
+              type: 'button', 'dp-ws-tagbtn': '', 'data-on': (selTags.length || tagOpen) ? '' : undefined,
+              'aria-expanded': tagOpen ? 'true' : 'false',
+              onClick: () => setTagOpen((v) => !v),
+            }, '标签', selTags.length ? h('span', { 'dp-ws-tagbtn-n': '' }, String(selTags.length)) : null, I.chevron()),
+            tagOpen ? h('div', { 'dp-ws-pop': '' },
+              h('div', { 'dp-ws-pop-title': '' }, h('span', {}, '标签（可多选，命中任一）'), selTags.length ? h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => setSelTags([]) }, '清空') : null),
+              h('div', { 'dp-ws-pop-list': '' }, (tagFacets.length ? tagFacets : []).map((t) => h('button', {
+                key: t.tag, type: 'button', 'dp-ws-pop-item': '', 'data-on': selTags.includes(t.tag) ? '' : undefined,
+                onClick: () => setSelTags((prev) => prev.includes(t.tag) ? prev.filter((x) => x !== t.tag) : [...prev, t.tag]),
+              }, t.tag, h('span', { style: { opacity: .55, fontSize: '10px' } }, String(t.count)))),
+                tagFacets.length ? null : h('div', { 'dp-ws-muted': '' }, '还没有标签')),
+              h('div', { 'dp-ws-pop-foot': '' }, h('span', { 'dp-ws-muted': '' }, '选好后点外面收起'), h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => setTagOpen(false) }, '好了'))) : null),
+          h('select', {
+            'dp-input': '', value: sort, 'aria-label': '排序', style: { width: '118px', flex: '0 0 auto', height: '34px' },
+            onChange: (e) => setSort(e.target.value),
+          }, [
+            h('option', { key: 'recommend', value: 'recommend' }, '推荐'),
+            h('option', { key: 'newest', value: 'newest' }, '最新'),
+            h('option', { key: 'name', value: 'name' }, '按名字'),
+          ])),
+        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+          h('div', { 'dp-ws-count': '' }, error ? '' : (loading ? '正在读工坊…' : (hasFilter ? '找到 ' + view.length + ' 个形象' : ('共 ' + items.length + ' 个形象' + (meta && meta.localCount ? '（含本机 ' + meta.localCount + ' 张）' : ''))))),
+          hasFilter ? h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: clearFilters }, '清空筛选') : null),
+        meta && meta.stale ? h('div', { 'dp-ws-banner': '' },
+          h('span', {}, '工坊连不上，下面是' + (meta.source === 'bundled' ? '本机内容 / 内置清单' : (Number(meta.staleMinutes) || 0) + ' 分钟前的缓存') + (meta.reason ? '（' + meta.reason + '）' : '') + '。'),
+          h('button', { 'dp-ws-linkbtn': '', type: 'button', disabled: refreshing, onClick: doRefresh }, refreshing ? '刷新中…' : '再试一次')) : null,
+        meta && !meta.stale && meta.source === 'cache' ? h('div', { 'dp-ws-banner': '' },
+          h('span', {}, '显示的是缓存（' + (Number(meta.fetchedAt) ? wsFmtDate(new Date(meta.fetchedAt).toISOString()) : '刚刚') + ' 拉的）。'),
+          h('button', { 'dp-ws-linkbtn': '', type: 'button', disabled: refreshing, onClick: doRefresh }, refreshing ? '刷新中…' : '刷新')) : null,
+        error
+          ? errorBox('工坊没打开', error, () => loadList({ force: true }))
+          : (loading
+            ? skeleton()
+            : (view.length
+              ? h('div', {},
+                h('div', { 'dp-ws-grid': '' }, visible.map((it) => cardNode(it))),
+                view.length > shown ? h('div', { style: { display: 'flex', justifyContent: 'center', marginTop: '10px' } },
+                  h('button', { 'dp-btn': '', onClick: () => setShown((n) => n + 12) }, '显示更多（还有 ' + (view.length - shown) + ' 个）')) : null)
+              : (hasFilter
+                ? emptyBox(I.search(), '没有找到匹配的形象', '换个关键词，或者清掉分类和标签再试试。', h('button', { 'dp-btn': '', variant: 'primary', onClick: clearFilters }, '清空筛选'))
+                : emptyBox(I.spark(), '工坊里还没有形象', '第一张形象正等着作者投稿；本机导入的形象可以在「我的形象」里导出投稿。', h('button', { 'dp-btn': '', variant: 'primary', onClick: openSubmit }, '投稿我的形象'))))))
+
+      /* ── 已安装页 ── */
+      const installedPane = h('div', { 'dp-ws-pane': '' },
+        h('div', { 'dp-ws-insthead': '' },
+          h('div', { 'dp-ws-count': '' }, installedLoading ? '正在读已安装…' : ('已安装 ' + installed.length + ' 个（从工坊装的）')),
+          h('button', { 'dp-btn': '', 'data-size': 'sm', icon: I.refresh(), disabled: checking || installedLoading, onClick: doCheckUpdates }, checking ? '检查中…' : '检查更新')),
+        installedErr
+          ? errorBox('已安装列表没读到', installedErr, () => loadInstalled({ force: true }))
+          : (installedLoading && !installed.length
+            ? h('div', { 'dp-ws-instlist': '' }, [0, 1].map((i) => h('div', { key: 'is' + i, 'dp-ws-inst': '' },
+              h('div', { 'dp-ws-skel-line': '', style: { width: '52px', height: '52px', borderRadius: '10px', flex: 'none' } }),
+              h('div', { 'dp-ws-inst-main': '' }, h('div', { 'dp-ws-skel-line': '', style: { width: '36%' } }), h('div', { 'dp-ws-skel-line': '', style: { width: '58%', marginTop: '6px' } })))))
+            : (!installed.length
+              ? emptyBox(I.spark(), '还没装过工坊形象', '去「发现」里挑一张喜欢的，点「安装」就会出现在这里；装好的也能随时更新、卸载。', h('button', { 'dp-btn': '', variant: 'primary', onClick: () => setTab('home') }, '去发现看看'))
+              : h('div', { 'dp-ws-instlist': '' }, installed.map((it) => h('div', { key: it.id, 'dp-ws-inst': '' },
+                it.previewUrl ? h('img', { 'dp-ws-inst-img': '', src: wsSafeImg(it.previewUrl), alt: it.name, onError: (e) => { try { e.currentTarget.style.visibility = 'hidden' } catch { } } }) : h('div', { 'dp-ws-inst-img': '' }),
+                h('div', { 'dp-ws-inst-main': '' },
+                  h('div', { 'dp-ws-inst-name-row': '' },
+                    h('span', { 'dp-ws-inst-name': '' }, it.name),
+                    it.isCurrent ? h('span', { 'dp-ws-badge': '', 'data-kind': 'inuse' }, '使用中') : null,
+                    it.hasUpdate ? h('span', { 'dp-ws-badge': '', 'data-kind': 'update' }, '有新版本 v' + it.latestVersion) : null,
+                    it.blocked ? h('span', { 'dp-ws-badge': '', 'data-kind': 'off' }, '已下架') : null,
+                    !it.inIndex && !it.blocked ? h('span', { 'dp-ws-badge': '', 'data-kind': 'off' }, '不在工坊里') : null),
+                  h('div', { 'dp-ws-inst-sub': '' }, ['v' + it.version, it.author ? '作者 ' + it.author : '', it.installedAt ? wsFmtDate(new Date(it.installedAt).toISOString()) + ' 装' : '', it.origin === 'local' ? '本机演示' : ''].filter(Boolean).join(' · '))),
+                h('div', { 'dp-ws-inst-actions': '' },
+                  it.isCurrent ? null : h('button', { 'dp-btn': '', 'data-size': 'sm', disabled: busyId === it.id, onClick: () => doUse(it) }, busyId === it.id ? '换装中…' : '换上'),
+                  it.hasUpdate && it.latest ? h('button', { 'dp-btn': '', 'data-size': 'sm', variant: 'primary', onClick: () => openConfirm(it.latest) }, '更新') : null,
+                  confirmUn === it.id
+                    ? h('span', { 'dp-ws-unconfirm': '' },
+                      h('button', { 'dp-btn': '', 'data-size': 'sm', variant: 'primary', disabled: busyId === it.id, onClick: () => doUninstall(it) }, busyId === it.id ? '卸载中…' : '确认卸载'),
+                      h('button', { 'dp-btn': '', 'data-size': 'sm', disabled: busyId === it.id, onClick: () => setConfirmUn('') }, '取消'))
+                    : h('button', { 'dp-btn': '', 'data-size': 'sm', disabled: busyId === it.id, onClick: () => setConfirmUn(it.id) }, '卸载'))))))))
+
+      /* ── 收藏页 ── */
+      const favPane = h('div', { 'dp-ws-pane': '' },
+        h('div', { 'dp-ws-insthead': '' },
+          h('div', { 'dp-ws-count': '' }, '收藏 ' + favList.length + ' 个（存在本机，不联网）'),
+          h('button', { 'dp-btn': '', 'data-size': 'sm', onClick: () => setTab('home') }, '去发现')),
+        loading && !meta
+          ? skeleton()
+          : (favList.length
+            ? h('div', { 'dp-ws-grid': '' }, favList.map((it) => cardNode(it)))
+            : emptyBox(I.heart(), '还没收藏形象', '看到喜欢的点一下卡片右上角的心，就会出现在这里；下次换形象不用再找。', h('button', { 'dp-btn': '', variant: 'primary', onClick: () => setTab('home') }, '去发现看看'))))
+
+      /* ── 详情抽屉 ── */
+      const detailNode = !detail ? null : h('div', { 'dp-ws-mask': '', onClick: (e) => { if (e.target === e.currentTarget) closeDetail() } },
+        h('div', { 'dp-ws-drawer': '', role: 'dialog', 'aria-modal': 'true', 'aria-label': detail.name },
+          h('div', { 'dp-ws-drawer-head': '' },
+            h('button', { 'dp-btn': '', 'data-size': 'sm', onClick: closeDetail }, '← 返回工坊'),
+            h('button', { 'dp-btn': '', 'data-size': 'sm', icon: I.x(), title: '关闭', 'aria-label': '关闭', onClick: closeDetail })),
+          h('div', { 'dp-ws-detail': '' },
+            h('div', { 'dp-ws-detail-top': '' },
+              h('div', { 'dp-ws-detail-media': '' },
+                h('div', { 'dp-ws-stage': '', 'data-cat': detail.category || 'other', onClick: () => { if (shot && wsSafeImg(shot.url)) setLightbox(wsSafeImg(shot.url)) } },
+                  shot && wsSafeImg(shot.url)
+                    ? h('img', { 'dp-ws-stage-img': '', src: wsSafeImg(shot.url), alt: shot.caption || detail.name, onError: (e) => { try { e.currentTarget.style.display = 'none' } catch { } } })
+                    : h('div', { 'dp-ws-cover-empty': '' }, '暂无封面'),
+                  shots.length > 1 ? h('button', { 'dp-ws-nav': '', 'data-dir': 'prev', type: 'button', 'aria-label': '上一张', onClick: (e) => { e.stopPropagation(); setShotIdx((i) => (i - 1 + shots.length) % shots.length) } }, '‹') : null,
+                  shots.length > 1 ? h('button', { 'dp-ws-nav': '', 'data-dir': 'next', type: 'button', 'aria-label': '下一张', onClick: (e) => { e.stopPropagation(); setShotIdx((i) => (i + 1) % shots.length) } }, '›') : null),
+                shots.length > 1 ? h('div', { 'dp-ws-thumbs': '' }, shots.map((s, i) => h('button', {
+                  key: 'th' + i, type: 'button', 'dp-ws-thumb': '', 'data-on': i === Math.min(shotIdx, shots.length - 1) ? '' : undefined,
+                  'aria-label': s.caption || ('第 ' + (i + 1) + ' 张'), onClick: () => setShotIdx(i),
+                }, h('img', { src: wsSafeImg(s.url), alt: s.caption || '' })))) : null,
+                shots.length > 1 && shot && shot.caption ? h('div', { 'dp-ws-shotcap': '' }, shot.caption) : null),
+              h('div', { 'dp-ws-detail-info': '' },
+                badges(detail, true),
+                h('div', { 'dp-ws-detail-name': '' }, detail.name),
+                h('div', { 'dp-ws-detail-short': '' }, detail.shortDescription || '作者还没写简介'),
+                h('div', { 'dp-ws-detail-by': '' },
+                  h('span', { 'dp-ws-avatar': '' }, String(detail.author || '工').slice(0, 1)),
+                  h('span', {}, detail.author || '匿名作者'),
+                  detail.authorUrl && wsSafeLink(detail.authorUrl) ? h('a', { href: wsSafeLink(detail.authorUrl), target: '_blank', rel: 'noreferrer noopener' }, '主页') : null,
+                  h('span', { 'dp-ws-dot': '' }, '·'),
+                  h('span', {}, 'v' + (detail.version || '1.0.0')),
+                  detail.updatedAt ? h('span', { 'dp-ws-dot': '' }, '·') : null,
+                  detail.updatedAt ? h('span', {}, wsFmtDate(detail.updatedAt) + ' 更新') : null),
+                h('div', { 'dp-ws-metarows': '' },
+                  h('div', { 'dp-ws-metarow': '' }, h('span', { 'dp-ws-metak': '' }, '分类'), h('span', { 'dp-ws-metav': '' }, WS_CAT_LABEL[detail.category] || '其他')),
+                  h('div', { 'dp-ws-metarow': '' }, h('span', { 'dp-ws-metak': '' }, '大小'), h('span', { 'dp-ws-metav': '' }, wsFmtBytes(detail.bytes) || '—')),
+                  h('div', { 'dp-ws-metarow': '' }, h('span', { 'dp-ws-metak': '' }, '画布'), h('span', { 'dp-ws-metav': '' }, detail.canvas ? String(detail.canvas) : '—')),
+                  h('div', { 'dp-ws-metarow': '' }, h('span', { 'dp-ws-metak': '' }, '许可'), h('span', { 'dp-ws-metav': '' }, detail.license || 'All-Rights-Reserved'))),
+                detail.minPluginVersion
+                  ? h('div', { 'dp-ws-compat': '', 'data-bad': stateOf(detail) === 'tooNew' ? '' : undefined },
+                    stateOf(detail) === 'tooNew'
+                      ? '需要桌宠插件 ≥ ' + detail.minPluginVersion + ' —— 当前版本不够，先更新插件再装。'
+                      : '需要桌宠插件 ≥ ' + detail.minPluginVersion + '（当前版本够）')
+                  : null,
+                (detail.tags && detail.tags.length)
+                  ? h('div', { 'dp-ws-tags': '' }, detail.tags.map((t) => h('span', { key: t, 'dp-ws-tag': '' }, '#' + t)))
+                  : null,
+                h('div', { 'dp-ws-detail-actions': '' },
+                  actionBtn(detail, 'md'),
+                  h('button', {
+                    'dp-btn': '', 'data-size': 'md', 'dp-ws-favbtn': '', 'data-on': favs[detail.id] ? '' : undefined,
+                    onClick: () => toggleFav(detail),
+                  }, I.heart(), favs[detail.id] ? '已收藏' : '收藏'),
+                  h('button', { 'dp-btn': '', 'data-size': 'md', icon: I.copy(), onClick: () => shareItem(detail) }, '分享')),
+                (stateOf(detail) === 'installed' || stateOf(detail) === 'update')
+                  ? h('div', { 'dp-ws-detail-links': '' },
+                    h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => openConfirm(detail) }, stateOf(detail) === 'update' ? '重新安装当前版本' : '重新安装'),
+                    confirmUn === detail.id
+                      ? h('span', { 'dp-ws-unconfirm': '' },
+                        h('button', { 'dp-btn': '', 'data-size': 'sm', variant: 'primary', disabled: busyId === detail.id, onClick: () => doUninstall(detail) }, busyId === detail.id ? '卸载中…' : '确认卸载'),
+                        h('button', { 'dp-btn': '', 'data-size': 'sm', disabled: busyId === detail.id, onClick: () => setConfirmUn('') }, '取消'))
+                      : h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => setConfirmUn(detail.id) }, '卸载'))
+                  : null,
+                h('div', { 'dp-ws-detail-hint': '' }, detail.local ? '本机演示内容：只在这台电脑显示，不上传。' : '来自工坊的第三方形象；安装前会再确认一次。'))),
+            h('div', { 'dp-ws-dtabs': '', role: 'tablist', 'aria-label': '详情页签' },
+              [['intro', '介绍'], ['versions', '更新记录'], ['more', '更多信息']].map(([k, l]) => h('button', {
+                key: k, type: 'button', 'dp-ws-dtab': '', role: 'tab', 'aria-selected': detailTab === k ? 'true' : 'false',
+                'data-on': detailTab === k ? '' : undefined, onClick: () => setDetailTab(k),
+              }, l))),
+            detailTab === 'intro'
+              ? h('div', {},
+                h('div', { 'dp-ws-md-wrap': '', 'data-open': descOpen ? '' : undefined },
+                  detail.description ? wsMd(detail.description) : h('div', { 'dp-ws-muted': '' }, '作者还没写详细介绍。')),
+                String(detail.description || '').length > 180
+                  ? h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => setDescOpen((v) => !v) }, descOpen ? '收起' : '展开全文')
+                  : null)
               : null,
-            detail.downloadUrl
-              ? h('a', { 'dp-btn': '', href: detail.downloadUrl, target: '_blank', rel: 'noreferrer noopener' }, '原下载地址')
+            detailTab === 'versions'
+              ? h('div', { 'dp-ws-versions': '' },
+                (detail.versions && detail.versions.length)
+                  ? detail.versions.map((v, i) => h('div', { key: 'v' + i + v.version, 'dp-ws-ver': '' },
+                    h('div', { 'dp-ws-ver-head': '' },
+                      h('span', { 'dp-ws-ver-num': '' }, 'v' + v.version),
+                      v.date ? h('span', { 'dp-ws-ver-date': '' }, wsFmtDate(v.date)) : null,
+                      (stateOf(detail) === 'installed' && detail.installedVersion === v.version) ? h('span', { 'dp-ws-badge': '', 'data-kind': 'inuse', style: { background: 'rgba(64,190,130,.9)', color: '#04231a' } }, '已装这个') : null),
+                    v.changelog ? h('div', { 'dp-ws-ver-body': '' }, wsMd(v.changelog)) : h('div', { 'dp-ws-muted': '' }, '这个版本没有写更新说明。')))
+                  : h('div', { 'dp-ws-muted': '' }, '还没有版本记录。'))
+              : null,
+            detailTab === 'more'
+              ? h('div', { 'dp-ws-kv': '' },
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '作者'), h('span', { 'dp-ws-kvv': '' }, detail.author || '匿名作者')),
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '来源'), h('span', { 'dp-ws-kvv': '' }, detail.local ? '本机演示内容（不上传）' : '工坊索引（第三方）')),
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '上架'), h('span', { 'dp-ws-kvv': '' }, detail.createdAt ? String(detail.createdAt).replace('T', ' ').slice(0, 16) : '—')),
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '更新'), h('span', { 'dp-ws-kvv': '' }, detail.updatedAt ? String(detail.updatedAt).replace('T', ' ').slice(0, 16) : '—')),
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '校验码'), h('span', { 'dp-ws-kvv': '' }, detail.sha256 ? (String(detail.sha256).slice(0, 16) + '…' + String(detail.sha256).slice(-8)) : '—')),
+                h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '许可'), h('span', { 'dp-ws-kvv': '' }, detail.license || 'All-Rights-Reserved')),
+                detail.versions && detail.versions.length ? h('div', { 'dp-ws-kvrow': '' }, h('span', { 'dp-ws-kvk': '' }, '版本数'), h('span', { 'dp-ws-kvv': '' }, detail.versions.length + ' 个版本')) : null)
+              : null,
+            related.length
+              ? h('div', { 'dp-ws-related': '' },
+                h('div', { 'dp-ws-related-title': '' }, '你可能也喜欢'),
+                h('div', { 'dp-ws-related-row': '' }, related.map((it) => h('button', { key: it.id, type: 'button', 'dp-ws-rel': '', onClick: () => openDetail(it) },
+                  it.previewUrl ? h('img', { 'dp-ws-rel-img': '', src: wsSafeImg(it.previewUrl), alt: it.name, onError: (e) => { try { e.currentTarget.style.visibility = 'hidden' } catch { } } }) : h('div', { 'dp-ws-rel-img': '' }),
+                  h('span', { 'dp-ws-rel-main': '' },
+                    h('span', { 'dp-ws-rel-name': '' }, it.name),
+                    h('span', { 'dp-ws-rel-sub': '' }, (WS_CAT_LABEL[it.category] || '其他') + ' · ' + (it.author || '匿名')))))))
               : null)))
 
-      return h('div', {},
-        h('div', { 'dp-ws-bar': '' },
-          h('input', {
-            'dp-input': '', 'dp-skin-search': '', placeholder: '搜形象 / 作者 / 标签…',
-            value: q, onChange: (e) => setQ(e.target.value), style: { flex: '1 1 160px' },
-          }),
-          h('select', {
-            'dp-input': '', value: tag, style: { flex: '0 0 112px' },
-            onChange: (e) => setTag(e.target.value),
-          }, [
-            h('option', { key: '', value: '' }, '全部标签'),
-            ...tagPool.map((t) => h('option', { key: t, value: t }, t)),
-          ]),
-          h(Seg, {
-            value: sort,
-            options: [{ v: 'newest', label: '最新' }, { v: 'name', label: '按名字' }],
-            onChange: (v) => setSort(v),
-          }),
-          h('button', {
-            'dp-btn': '', 'data-size': 'sm', icon: I.refresh(), disabled: refreshing,
-            onClick: doRefresh,
-          }, refreshing ? '刷新中…' : '刷新')),
-        banner,
-        msg ? h('div', { 'dp-note': '' }, msg) : null,
-        loading
-          ? h('div', { 'dp-note': '' }, '正在读工坊…')
-          : (items.length
-            ? h('div', { 'dp-ws-grid': '' }, items.map((it) => h('div', {
-              key: it.id, 'dp-ws-card': '', role: 'button', tabIndex: 0,
-              onClick: () => setDetail(it),
-              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(it) } },
-            },
-            it.previewUrl
-              ? h('img', { 'dp-ws-img': '', src: it.previewUrl, alt: it.name, loading: 'lazy' })
-              : h('div', { 'dp-ws-img': '', 'data-empty': '' }, '无预览图'),
-            h('div', { 'dp-ws-name': '' }, String(it.name || it.id)),
-            h('div', { 'dp-ws-sub': '' },
-              'v' + String(it.version || '') + (it.author ? ' · ' + it.author : '') + (it.bytes ? ' · ' + sizeText(it.bytes) : '')),
-            it.tags && it.tags.length
-              ? h('div', { 'dp-ws-tags': '' }, it.tags.slice(0, 3).map((t) => h('span', { key: t, 'dp-ws-tag': '' }, t)))
-              : null,
-            h('div', { 'dp-ws-actions': '' },
-              cardBtn(it),
-              h('span', { 'dp-ws-sub': '' }, stateText[it.installState] || '')))))
-            : h('div', { 'dp-note': '' },
-              meta && meta.source === 'bundled'
-                ? '工坊里还没有形象（内置清单是空的）—— 等第一个作者投稿。作者可以在「我的形象」里导出 .dshpet 投到 GitHub Issue。'
-                : '没有匹配的形象，换个关键词或清掉标签再试。')),
-        detailModal)
+      /* ── 安装确认框 ── */
+      const confirmNode = !confirmItem ? null : h('div', {
+        'dp-ws-confirm-mask': '', onClick: (e) => { if (e.target === e.currentTarget) closeConfirm() },
+      },
+        h('div', { 'dp-ws-confirm': '', role: 'dialog', 'aria-modal': 'true', 'aria-label': '安装确认' },
+          h('div', { 'dp-ws-confirm-title': '' }, installing ? '正在安装…' : (stateOf(confirmItem) === 'update' ? '更新这张形象？' : (stateOf(confirmItem) === 'installed' ? '重新安装这张形象？' : '安装这张形象？'))),
+          h('div', { 'dp-ws-confirm-item': '' },
+            confirmItem.previewUrl ? h('img', { 'dp-ws-confirm-img': '', src: wsSafeImg(confirmItem.previewUrl), alt: confirmItem.name, onError: (e) => { try { e.currentTarget.style.visibility = 'hidden' } catch { } } }) : h('div', { 'dp-ws-confirm-img': '' }),
+            h('div', { style: { minWidth: 0 } },
+              h('div', { 'dp-ws-confirm-name': '' }, confirmItem.name),
+              h('div', { 'dp-ws-confirm-sub': '' }, 'v' + confirmItem.version + (confirmItem.author ? ' · 作者 ' + confirmItem.author : '') + (confirmItem.bytes ? ' · ' + wsFmtBytes(confirmItem.bytes) : '')))),
+          h('div', { 'dp-ws-confirm-src': '' }, '来源：' + (confirmItem.local ? '本机演示内容' : '工坊（第三方）') + ' · 会装进「我的形象」'),
+          h('div', { 'dp-ws-confirm-note': '' }, '第三方形象；安装不会改你的声音、人格和绑定设置。'),
+          installing ? h('div', { 'dp-ws-progress': '' },
+            h('div', { 'dp-ws-progress-bar': '' }),
+            h('div', { 'dp-ws-progress-text': '' }, '正在下载并校验，包大的话稍等几秒…')) : null,
+          installErr ? h('div', { 'dp-ws-errbox': '' },
+            h('div', {}, '没装上：' + installErr),
+            h('div', { 'dp-ws-errhint': '' }, '可以点下面「重试」；一直不行就先别装，告诉小鱼。')) : null,
+          (!installing && !installErr) ? h('label', { 'dp-ws-check': '' },
+            h('input', { type: 'checkbox', checked: setCurrent, onChange: (e) => setSetCurrent(e.target.checked) }),
+            '装完立即换上（默认不换，桌上的鱼不变）') : null,
+          h('div', { 'dp-ws-confirm-actions': '' },
+            h('button', { 'dp-btn': '', disabled: Boolean(installing), onClick: closeConfirm }, '取消'),
+            installErr
+              ? h('button', { 'dp-btn': '', variant: 'primary', onClick: () => doInstall(confirmItem, stateOf(confirmItem) !== 'install', setCurrent) }, '重试')
+              : h('button', { 'dp-btn': '', variant: 'primary', disabled: Boolean(installing), onClick: () => doInstall(confirmItem, stateOf(confirmItem) !== 'install', setCurrent) },
+                installing ? '安装中…' : (stateOf(confirmItem) === 'update' ? '更新' : (stateOf(confirmItem) === 'installed' ? '重新安装' : '安装'))))))
+
+      /* ── 投稿弹窗 ── */
+      const submitNode = !submitOpen ? null : h('div', { 'dp-ws-confirm-mask': '', onClick: (e) => { if (e.target === e.currentTarget) setSubmitOpen(false) } },
+        h('div', { 'dp-ws-submit': '', role: 'dialog', 'aria-modal': 'true', 'aria-label': '投稿我的形象' },
+          h('div', { 'dp-ws-submit-head': '' },
+            h('div', { 'dp-ws-submit-title': '' }, '投稿我的形象'),
+            h('button', { 'dp-btn': '', 'data-size': 'sm', icon: I.x(), title: '关闭', 'aria-label': '关闭', onClick: () => setSubmitOpen(false) })),
+          h('div', { 'dp-ws-subtabs': '' },
+            h('button', { type: 'button', 'dp-ws-subtab': '', 'data-on': submitTab !== 'subs' ? '' : undefined, onClick: () => setSubmitTab(submitTab === 'done' ? 'done' : 'form') }, submitTab === 'done' ? '投稿包已生成' : '填投稿信息'),
+            h('button', { type: 'button', 'dp-ws-subtab': '', 'data-on': submitTab === 'subs' ? '' : undefined, onClick: () => setSubmitTab('subs') }, '我的投稿', mySubs.length ? h('span', { 'dp-ws-subtab-n': '' }, String(mySubs.length)) : null)),
+          submitTab === 'subs'
+            ? (mySubs.length
+              ? h('div', { 'dp-ws-subs': '' }, mySubs.map((rec) => h('div', { key: rec.key, 'dp-ws-subrow': '' },
+                h('span', { 'dp-ws-subrow-main': '' }, h('b', {}, rec.name + ' v' + rec.version), ' · ' + (rec.status || '等待上架') + ' · ' + wsFmtDate(new Date(rec.at).toISOString())),
+                h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => copySub(rec) }, '复制文案'),
+                h('button', { 'dp-ws-linkbtn': '', type: 'button', onClick: () => { const next = mySubs.filter((x) => x.key !== rec.key); setMySubs(next); writeWsSubs(next) } }, '删除'))))
+              : h('div', { 'dp-ws-muted': '' }, '还没有投稿记录。投稿包生成后会记在这里（只记在这台电脑）。'))
+            : (submitTab === 'done' && subDone
+              ? h('div', { 'dp-ws-subok': '' },
+                h('div', {}, '投稿包已生成：' + subDone.name + ' v' + subDone.version + '（' + wsFmtBytes(subDone.bytes) + '）'),
+                h('div', { 'dp-ws-muted': '' }, '下载文件在浏览器的下载目录。接下来把包和文案发到投稿页；上架由维护者登记。'),
+                h('textarea', { 'dp-ws-subtext': '', readOnly: true, value: subText(subDone) }),
+                h('div', { 'dp-ws-submit-actions': '' },
+                  h('button', { 'dp-btn': '', onClick: () => setSubmitTab('form') }, '再投一张'),
+                  h('button', { 'dp-btn': '', icon: I.copy(), onClick: () => copySub(subDone) }, '复制投稿文案'),
+                  h('button', { 'dp-btn': '', variant: 'primary', onClick: () => openIssue(subDone) }, '打开投稿页')))
+              : h('div', { 'dp-ws-form': '' },
+                submitSkins.length
+                  ? h('div', { 'dp-ws-field': '' },
+                    h('div', { 'dp-ws-field-label': '' }, '选一张本机形象'),
+                    h('select', { 'dp-input': '', value: submitSkinId, onChange: (e) => pickSubmitSkin(e.target.value) }, submitSkins.map((s) => h('option', { key: s.id, value: s.id }, (s.name || s.id) + (s.version ? '（v' + s.version + '）' : '')))))
+                  : h('div', { 'dp-ws-errbox': '' }, '还没有本机导入的形象。先去「我的形象」导入一张，再来投稿。'),
+                h('div', { 'dp-ws-form-row': '' },
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '作品名称'), h('input', { 'dp-input': '', value: submitForm.name, maxLength: 40, placeholder: '例如：春日小鱼', onChange: (e) => setSubmitForm((f) => ({ ...f, name: e.target.value })) })),
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '版本号'), h('input', { 'dp-input': '', value: submitForm.version, placeholder: '1.0.0', onChange: (e) => setSubmitForm((f) => ({ ...f, version: e.target.value })) }))),
+                h('div', { 'dp-ws-form-row': '' },
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '作者名'), h('input', { 'dp-input': '', value: submitForm.author, maxLength: 40, placeholder: '你的名字', onChange: (e) => setSubmitForm((f) => ({ ...f, author: e.target.value })) })),
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '分类'), h('select', { 'dp-input': '', value: submitForm.category, onChange: (e) => setSubmitForm((f) => ({ ...f, category: e.target.value })) }, WS_CATS.filter((c) => c.id !== 'all').map((c) => h('option', { key: c.id, value: c.id }, c.label))))),
+                h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '一句话简介'), h('input', { 'dp-input': '', value: submitForm.shortDescription, maxLength: 60, placeholder: '一句话说清它是什么样', onChange: (e) => setSubmitForm((f) => ({ ...f, shortDescription: e.target.value })) })),
+                h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '详细介绍（可留空）'), h('textarea', { 'dp-textarea': '', value: submitForm.description, placeholder: '支持标题、列表、粗体、链接、图片（Markdown）', onChange: (e) => setSubmitForm((f) => ({ ...f, description: e.target.value })) })),
+                h('div', { 'dp-ws-form-row': '' },
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '标签（逗号分隔，最多 5 个）'), h('input', { 'dp-input': '', value: submitForm.tags, placeholder: '治愈, 原创', onChange: (e) => setSubmitForm((f) => ({ ...f, tags: e.target.value })) })),
+                  h('div', { 'dp-ws-field': '' }, h('div', { 'dp-ws-field-label': '' }, '许可'), h('select', { 'dp-input': '', value: submitForm.license, onChange: (e) => setSubmitForm((f) => ({ ...f, license: e.target.value })) }, WS_LICENSES.map((l) => h('option', { key: l, value: l }, l))))),
+                submitMsg ? h('div', { 'dp-ws-errbox': '' }, submitMsg) : null,
+                h('div', { 'dp-ws-submit-actions': '' },
+                  h('button', { 'dp-btn': '', onClick: () => setSubmitOpen(false) }, '取消'),
+                  h('button', { 'dp-btn': '', variant: 'primary', disabled: !submitSkins.length, onClick: doSubmit }, '生成投稿包'))))))
+
+      return h('div', { 'dp-ws': '' },
+        h('div', { 'dp-ws-head': '' },
+          h('div', { 'dp-ws-head-grow': '' },
+            h('div', { 'dp-ws-head-title': '' }, '创意工坊'),
+            h('div', { 'dp-ws-head-sub': '' }, '找一张喜欢的形象，点安装就换上；装过的在这里更新、卸载。')),
+          h('button', { 'dp-btn': '', 'data-size': 'sm', icon: I.upload(), onClick: openSubmit }, '投稿我的形象'),
+          h('button', { 'dp-btn': '', 'data-size': 'sm', icon: I.refresh(), disabled: refreshing, onClick: doRefresh }, refreshing ? '刷新中…' : '刷新')),
+        h('div', { 'dp-ws-subtabs': '', role: 'tablist', 'aria-label': '创意工坊分区' },
+          h('button', { type: 'button', 'dp-ws-subtab': '', role: 'tab', 'aria-selected': tab === 'home' ? 'true' : 'false', 'data-on': tab === 'home' ? '' : undefined, onClick: () => setTab('home') }, '发现', items.length ? h('span', { 'dp-ws-subtab-n': '' }, String(items.length)) : null),
+          h('button', { type: 'button', 'dp-ws-subtab': '', role: 'tab', 'aria-selected': tab === 'installed' ? 'true' : 'false', 'data-on': tab === 'installed' ? '' : undefined, onClick: () => setTab('installed') }, '已安装', installed.length ? h('span', { 'dp-ws-subtab-n': '' }, String(installed.length)) : null),
+          h('button', { type: 'button', 'dp-ws-subtab': '', role: 'tab', 'aria-selected': tab === 'favorites' ? 'true' : 'false', 'data-on': tab === 'favorites' ? '' : undefined, onClick: () => setTab('favorites') }, '收藏', favList.length ? h('span', { 'dp-ws-subtab-n': '' }, String(favList.length)) : null)),
+        tab === 'installed' ? installedPane : (tab === 'favorites' ? favPane : homePane),
+        detailNode,
+        confirmNode,
+        submitNode,
+        lightbox ? h('div', { 'dp-ws-lightbox': '', onClick: () => setLightbox(''), role: 'dialog', 'aria-label': '查看大图' },
+          h('img', { 'dp-ws-lightbox-img': '', src: lightbox, alt: '大图' })) : null,
+        toast ? h('div', { 'dp-ws-toast': '', 'data-kind': toast.kind || 'ok', role: 'status' }, toast.kind === 'err' ? I.x() : I.check(), toast.text) : null)
     }
 
     function SkinLibrary({ skins, cfg, voiceProfiles, voiceCatalog, voiceCtx, previewingId, skinMsg, onImport, onUse, onRename, onPatch, onDelete, onPreview, onStop, onDesign, onRepairThumb, onInstalled }) {
@@ -1467,7 +2396,7 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
       const [openId, setOpenId] = React.useState('')
       const [allOpen, setAllOpen] = React.useState(false)
       /* ⭐ 2026-12-15：我的形象 / 创意工坊 两个页签（工坊只在切过去时才拉数据）。 */
-      const [tab, setTab] = React.useState('mine')
+      const [tab, setTab] = React.useState(WS_PV ? 'workshop' : 'mine')
       const [query, setQuery] = React.useState('')
       const [recentIds, setRecentIds] = React.useState(readSkinRecent())
       const remember = (id) => {
@@ -1587,7 +2516,7 @@ select[dp-input] optgroup{color:var(--dsw-alias-label-secondary);font-weight:500
           onClick: () => setTab('workshop'),
         }, '创意工坊'))
       return h('div', {}, tabBar, tab === 'workshop'
-        ? h(WorkshopPanel, { onInstalled })
+        ? h(WorkshopPanel, { onInstalled, onUse, skins })
         : minePane)
     }
 

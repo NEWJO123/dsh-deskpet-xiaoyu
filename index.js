@@ -7506,7 +7506,9 @@ export function apply(ctx, config) {
         const r = await workshop.list({
           q: u.searchParams.get('q') || '',
           tag: u.searchParams.get('tag') || '',
-          sort: u.searchParams.get('sort') === 'name' ? 'name' : 'newest',
+          tags: u.searchParams.get('tags') || '',
+          category: u.searchParams.get('category') || '',
+          sort: u.searchParams.get('sort') || 'newest',
           force: u.searchParams.get('force') === '1',
         })
         return sendJson(res, 200, r)
@@ -7514,6 +7516,40 @@ export function apply(ctx, config) {
         /* 列表失败也要给面板一个能显示的形状（items 空 + 人话原因）。 */
         return sendJson(res, 200, { ok: false, items: [], total: 0, error: String(e?.message ?? e) })
       }
+    }
+    if (req.method === 'GET' && path === base + 'item') {
+      try {
+        const u = new URL(req.url, 'http://x')
+        return sendJson(res, 200, await workshop.getItem(u.searchParams.get('id') || ''))
+      } catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'GET' && path === base + 'installed') {
+      try {
+        const u = new URL(req.url, 'http://x')
+        return sendJson(res, 200, await workshop.installed({ force: u.searchParams.get('force') === '1' }))
+      } catch (e) { return sendJson(res, 200, { ok: false, items: [], total: 0, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'POST' && path === base + 'uninstall') {
+      if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
+      try {
+        const b = await readBody(req)
+        const r = await workshop.uninstall(String(b?.id || ''))
+        try { writeWinState() } catch { /* 状态写失败不影响卸载结果 */ }
+        return sendJson(res, 200, { ...r, skins: skins.list() })
+      } catch (e) { return sendJson(res, 200, { ok: false, error: String(e?.message ?? e) }) }
+    }
+    if (req.method === 'GET' && path.startsWith(base + 'local-media/')) {
+      try {
+        const name = decodeURIComponent(path.slice((base + 'local-media/').length))
+        const file = workshop.localMediaPath(name)
+        if (!file) return sendJson(res, 404, { ok: false, error: '没有这张图' })
+        const low = file.toLowerCase()
+        const type = low.endsWith('.png') ? 'image/png' : (low.endsWith('.webp') ? 'image/webp' : 'image/jpeg')
+        const buf = readFileSync(file)
+        res.writeHead(200, { 'content-type': type, 'content-length': String(buf.length), 'cache-control': 'no-cache' })
+        res.end(buf)
+        return true
+      } catch (e) { return sendJson(res, 404, { ok: false, error: String(e?.message ?? e) }) }
     }
     if (req.method === 'POST' && path === base + 'install') {
       if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
@@ -7531,7 +7567,11 @@ export function apply(ctx, config) {
       if (!isTrustedLocalRequest(req)) return sendJson(res, 403, { ok: false, error: '拒绝跨源调用' })
       try {
         const u = new URL(req.url, 'http://x')
-        const r = workshop.exportSkin(u.searchParams.get('id') || '')
+        const r = workshop.exportSkin(u.searchParams.get('id') || '', {
+          name: u.searchParams.get('name') || '',
+          author: u.searchParams.get('author') || '',
+          version: u.searchParams.get('version') || '',
+        })
         res.writeHead(200, {
           'content-type': 'application/octet-stream',
           'content-length': String(r.bytes),

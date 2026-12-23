@@ -20,6 +20,7 @@ _*.mjs
 _*.py
 _*.ps1
 _deskpet-home/
+tools/workshop-shots/
 
 # 运行时数据 / 凭证
 *.log
