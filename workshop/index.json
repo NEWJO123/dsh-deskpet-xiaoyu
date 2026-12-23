@@ -32,7 +32,7 @@
           "caption": "浅色展示"
         }
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0.dshpet",
+      "downloadUrl": "https://github.com/NEWJO123/dsh-deskpet-xiaoyu/releases/download/v1.2.0/skin-mwkxqk1n76e7-1.0.0.dshpet",
       "sha256": "42d8ac21132a4cf4cf4f56f86da17b87bdf1da4544221245c4a3f994c82aa962",
       "bytes": 23742748,
       "canvas": 1024,
@@ -44,7 +44,7 @@
           "version": "1.0.0",
           "date": "2026-12-23",
           "changelog": "首次上架",
-          "downloadUrl": "https://raw.githubusercontent.com/NEWJO123/dsh-deskpet-xiaoyu/main/workshop/packages/skin-mwkxqk1n76e7-1.0.0.dshpet",
+          "downloadUrl": "https://github.com/NEWJO123/dsh-deskpet-xiaoyu/releases/download/v1.2.0/skin-mwkxqk1n76e7-1.0.0.dshpet",
           "sha256": "42d8ac21132a4cf4cf4f56f86da17b87bdf1da4544221245c4a3f994c82aa962",
           "bytes": 23742748
         }
